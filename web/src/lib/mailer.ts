@@ -20,25 +20,41 @@ async function wrapper(title: string, body: string): Promise<string> {
 </table></td></tr></table></body></html>`;
 }
 
+/** SMTP transport for the configured account, or null when SMTP isn't set up. `pool` reuses one connection for bulk sends. */
+export async function createTransport(pool = false) {
+  const user = await getSecret("smtp_username");
+  if (!user) return null;
+  const ssl = (await getSecret("smtp_encryption", "tls")).toLowerCase() === "ssl";
+  return nodemailer.createTransport({
+    host: await getSecret("smtp_host", "smtp.gmail.com"),
+    port: Number(await getSecret("smtp_port", "587")),
+    secure: ssl,
+    requireTLS: !ssl,
+    auth: { user, pass: await getSecret("smtp_password") },
+    ...(pool ? { pool: true, maxConnections: 3, maxMessages: 500 } : {}),
+  });
+}
+
+export function smtpConfigured(): Promise<boolean> {
+  return getSecret("smtp_username").then(Boolean);
+}
+
 /** Sends one email over the same SMTP account the PHP site uses. Never throws: returns false and logs. */
-export async function sendMail(to: Recipient, subject: string, title: string, bodyHtml: string, text: string): Promise<boolean> {
+export async function sendMail(
+  to: Recipient,
+  subject: string,
+  title: string,
+  bodyHtml: string,
+  text: string,
+  shared?: Awaited<ReturnType<typeof createTransport>>,
+): Promise<boolean> {
   if (!to.email) return false;
   try {
-    const host = await getSecret("smtp_host", "smtp.gmail.com");
-    const user = await getSecret("smtp_username");
-    if (!user) {
-      console.warn(`[mail] SMTP not configured; skipped "${subject}" to user`);
+    const transport = shared ?? (await createTransport());
+    if (!transport) {
+      console.warn(`[mail] SMTP not configured; skipped "${subject}"`);
       return false;
     }
-    const port = Number(await getSecret("smtp_port", "587"));
-    const ssl = (await getSecret("smtp_encryption", "tls")).toLowerCase() === "ssl";
-    const transport = nodemailer.createTransport({
-      host,
-      port,
-      secure: ssl,
-      requireTLS: !ssl,
-      auth: { user, pass: await getSecret("smtp_password") },
-    });
     const first = to.first_name ?? to.firstName ?? "";
     const last = to.last_name ?? to.lastName ?? "";
     await transport.sendMail({
@@ -106,6 +122,57 @@ ${row("Membership ID", `<strong style="color:#0d3b6e;">${memId}</strong>`, true)
 <p style="color:#555;">Keep this email as proof of your membership.</p>
 <p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
   return sendMail(user, `Membership Activated — ${membership.membershipId}`, "Membership Activated", body, `Dear ${user.firstName}, your membership ${membership.membershipId} is now active. Expires: ${expiry}.`);
+}
+
+type Person = { email: string | null; firstName: string; lastName: string };
+const fmtExpiry = (d: string | null) =>
+  d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+
+export async function sendPaymentApprovedEmail(user: Person, membership: { membershipId: string; membershipExpiryDate: string | null }) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const memId = esc(membership.membershipId);
+  const expiry = fmtExpiry(membership.membershipExpiryDate);
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(user.firstName)}</strong>,</p>
+<p style="color:#555;">Your offline payment has been <strong style="color:#198754;">approved</strong> and your membership is now <strong style="color:#198754;">ACTIVE</strong>.</p>
+<table style="width:100%;border-collapse:collapse;margin:20px 0;">
+<tr style="background:#f4f6f8;"><td style="padding:10px 14px;font-weight:bold;color:#333;width:40%;">Membership ID</td><td style="padding:10px 14px;color:#0d3b6e;font-weight:bold;">${memId}</td></tr>
+<tr><td style="padding:10px 14px;font-weight:bold;color:#333;">Expiry Date</td><td style="padding:10px 14px;color:#555;">${expiry}</td></tr>
+</table>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
+  return sendMail(user, `Payment Approved — Membership Active (${membership.membershipId})`, "Payment Approved", body, `Dear ${user.firstName}, your payment is approved. Membership ${membership.membershipId} active until ${expiry}.`);
+}
+
+export async function sendPaymentRejectedEmail(user: Person, reason: string) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(user.firstName)}</strong>,</p>
+<p style="color:#555;">Unfortunately, your payment receipt could not be verified and has been <strong style="color:#dc3545;">rejected</strong>.</p>
+${reason ? `<p style="color:#555;"><strong>Reason:</strong> ${esc(reason)}</p>` : ""}
+<p style="color:#555;">Please log in to your dashboard and re-submit a valid receipt, or contact support for assistance.</p>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
+  return sendMail(user, "Payment Receipt Rejected — Action Required", "Payment Rejected", body, `Dear ${user.firstName}, your payment receipt was rejected. Please re-submit or contact support.`);
+}
+
+/** Admin bulk email: personalises {first_name}/{last_name}/{email} and reuses one pooled SMTP connection. */
+export async function sendBulkEmail(recipients: Person[], subject: string, body: string): Promise<{ sent: number; failed: number; configured: boolean }> {
+  const transport = await createTransport(true);
+  if (!transport) return { sent: 0, failed: recipients.length, configured: false };
+  const site = esc(await getSetting("site_name", "TUNEDIK Alumni"));
+  let sent = 0;
+  let failed = 0;
+  const queue = [...recipients];
+  const worker = async () => {
+    for (let r = queue.shift(); r; r = queue.shift()) {
+      const personal = body.replaceAll("{first_name}", r.firstName).replaceAll("{last_name}", r.lastName).replaceAll("{email}", r.email ?? "");
+      const html = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(r.firstName)}</strong>,</p>
+<div style="color:#555;line-height:1.7">${esc(personal).replace(/\n/g, "<br>")}</div>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${site} Team</strong></p>`;
+      if (await sendMail(r, subject, subject, html, personal, transport)) sent++;
+      else failed++;
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  transport.close();
+  return { sent, failed, configured: true };
 }
 
 export async function sendReceiptSubmittedEmail(user: { email: string | null; firstName: string; lastName: string }) {

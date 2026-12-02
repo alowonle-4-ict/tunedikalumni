@@ -61,6 +61,8 @@ await db.query(`INSERT INTO membership_serials (location_code, last_serial) VALU
 await db.query(`UPDATE users SET state='Lagos', department='Computer Science', graduation_year=2012, phone='08031112222', current_job_role='Engineer', date_of_birth = (CURRENT_DATE - INTERVAL '30 years')::date WHERE email='active@test.local'`);
 await db.query(`INSERT INTO memberships (user_id, membership_id, location_code, serial_number, status, membership_start_date, membership_expiry_date) SELECT id, '08/TUN/LAG/0007', 'LAG', 7, 'active', CURRENT_DATE - 20, CURRENT_DATE + 20 FROM users WHERE email='active@test.local'`);
 await db.query(`INSERT INTO payments (user_id, amount, method, payment_type, status, reference, approved_at) SELECT id, 5000, 'paystack', 'registration', 'success', 'TUN-LOCALTEST0001-1', now() FROM users WHERE email='active@test.local'`);
+await db.query(`INSERT INTO payments (user_id, amount, method, payment_type, status, reference) SELECT id, 5000, 'offline', 'registration', 'pending', 'TUN-LOCALPENDING01-1' FROM users WHERE email='member@test.local'`);
+await db.query(`INSERT INTO payments (user_id, amount, method, payment_type, status, reference) SELECT id, 5000, 'offline', 'registration', 'pending', 'TUN-LOCALPENDING02-1' FROM users WHERE email='nec@test.local'`);
 await db.query(`INSERT INTO notifications (user_id, title, message, type) SELECT id, 'Welcome to the new site', 'This is a test notification.', 'info' FROM users WHERE email='active@test.local'`);
 
 writeFileSync(
