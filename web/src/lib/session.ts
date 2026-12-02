@@ -1,0 +1,93 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { SignJWT, jwtVerify } from "jose";
+
+/**
+ * Signed, httpOnly cookies replace PHP's $_SESSION.
+ *  - tunedik_session: a fully logged-in user (uid, role, name, logged-in time)
+ *  - tunedik_2fa:     a user who passed the password step and still owes a TOTP code (10 min)
+ *  - tunedik_verify:  user id allowed to request a new verification email (1 hour)
+ */
+const SESSION_COOKIE = "tunedik_session";
+const PENDING_2FA_COOKIE = "tunedik_2fa";
+const RESEND_VERIFY_COOKIE = "tunedik_verify";
+const SESSION_DAYS = 7;
+
+function key(): Uint8Array {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret || secret.length < 32) {
+    throw new Error("SESSION_SECRET must be set to a random string of at least 32 characters");
+  }
+  return new TextEncoder().encode(secret);
+}
+
+async function sign(payload: Record<string, unknown>, maxAgeSeconds: number): Promise<string> {
+  return new SignJWT(payload)
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + maxAgeSeconds)
+    .sign(key());
+}
+
+async function verify<T>(token: string | undefined): Promise<T | null> {
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, key(), { algorithms: ["HS256"] });
+    return payload as T;
+  } catch {
+    return null;
+  }
+}
+
+const cookieBase = {
+  httpOnly: true,
+  sameSite: "lax" as const,
+  secure: process.env.NODE_ENV === "production",
+  path: "/",
+};
+
+export type SessionData = { uid: number; role: string; name: string; loggedInAt: number };
+
+export async function createSession(data: Omit<SessionData, "loggedInAt">): Promise<void> {
+  const maxAge = SESSION_DAYS * 24 * 3600;
+  const token = await sign({ ...data, loggedInAt: Math.floor(Date.now() / 1000) }, maxAge);
+  (await cookies()).set(SESSION_COOKIE, token, { ...cookieBase, maxAge });
+}
+
+export async function readSession(): Promise<SessionData | null> {
+  return verify<SessionData>((await cookies()).get(SESSION_COOKIE)?.value);
+}
+
+export async function destroySession(): Promise<void> {
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
+  jar.delete(PENDING_2FA_COOKIE);
+}
+
+export async function setPending2fa(uid: number): Promise<void> {
+  const maxAge = 10 * 60;
+  (await cookies()).set(PENDING_2FA_COOKIE, await sign({ uid }, maxAge), { ...cookieBase, maxAge });
+}
+
+export async function readPending2fa(): Promise<number | null> {
+  const p = await verify<{ uid: number }>((await cookies()).get(PENDING_2FA_COOKIE)?.value);
+  return p?.uid ?? null;
+}
+
+export async function clearPending2fa(): Promise<void> {
+  (await cookies()).delete(PENDING_2FA_COOKIE);
+}
+
+export async function setResendVerify(uid: number): Promise<void> {
+  const maxAge = 3600;
+  (await cookies()).set(RESEND_VERIFY_COOKIE, await sign({ uid }, maxAge), { ...cookieBase, maxAge });
+}
+
+export async function readResendVerify(): Promise<number | null> {
+  const p = await verify<{ uid: number }>((await cookies()).get(RESEND_VERIFY_COOKIE)?.value);
+  return p?.uid ?? null;
+}
+
+export async function clearResendVerify(): Promise<void> {
+  (await cookies()).delete(RESEND_VERIFY_COOKIE);
+}
