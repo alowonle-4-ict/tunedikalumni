@@ -65,14 +65,14 @@ function initPaymentMethodToggle() {
 
   cards.forEach(card => {
     card.addEventListener('click', function () {
+      const radio = this.querySelector('input[type="radio"]');
+      if (!radio || radio.disabled) return;
+
       cards.forEach(c => c.classList.remove('selected'));
       this.classList.add('selected');
 
-      const radio = this.querySelector('input[type="radio"]');
-      if (radio) {
-        radio.checked = true;
-        radio.dispatchEvent(new Event('change'));
-      }
+      radio.checked = true;
+      radio.dispatchEvent(new Event('change'));
     });
   });
 

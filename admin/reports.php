@@ -285,14 +285,14 @@ $lastCleanupText = $lastCleanup ? date('d M Y H:i', $lastCleanup) : 'Never';
     <div class="row align-items-center g-3">
       <div class="col-md-7">
         <p class="mb-1 small">
-          Member accounts that registered more than <strong>7 days ago</strong> and never completed payment are automatically deleted to keep the system clean.
-          Cleanup runs automatically in the background <strong>once per hour</strong>.
+          Member accounts that registered more than <strong>7 days ago</strong> and never completed payment.
+          Automatic cleanup is <strong>disabled</strong> — deletion only happens when you click <em>Run Cleanup Now</em>.
         </p>
         <p class="mb-0 text-muted small">
-          <i class="bi bi-clock me-1"></i>Last automatic cleanup: <strong><?= $lastCleanupText ?></strong>
+          <i class="bi bi-clock me-1"></i>Last manual cleanup: <strong><?= $lastCleanupText ?></strong>
           &nbsp;·&nbsp;
           <?php if ((int)$stalePending > 0): ?>
-            <span class="text-warning fw-semibold"><?= (int)$stalePending ?> stale account<?= (int)$stalePending !== 1 ? 's' : '' ?> will be deleted on next run.</span>
+            <span class="text-warning fw-semibold"><?= (int)$stalePending ?> stale account<?= (int)$stalePending !== 1 ? 's' : '' ?> pending review.</span>
           <?php else: ?>
             <span class="text-success">No stale accounts found.</span>
           <?php endif; ?>

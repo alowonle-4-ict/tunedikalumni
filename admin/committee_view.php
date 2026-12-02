@@ -126,7 +126,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 require_once __DIR__ . '/includes/admin_header.php';
 
 $members       = getCommitteeMembers($id);
-$activeMembers = getActiveMembers();
+$allowUnpaidCommittee = getSetting('allow_unpaid_committee_assign', '0') === '1';
+$activeMembers = $allowUnpaidCommittee ? getAllRegisteredMembers() : getActiveMembers();
 $meta          = committeeStatusMeta($committee['status']);
 $reports       = getCommitteeReports($id);
 
@@ -473,16 +474,28 @@ $duration = committeeDuration($committee['start_date'], $durEnd);
           <div class="mb-3">
             <label class="form-label fw-semibold">Select Member <span class="text-danger">*</span></label>
             <select name="user_id" class="form-select" required>
-              <option value="">— Choose an active member —</option>
+              <option value="">— Choose a member —</option>
               <?php foreach ($activeMembers as $am):
-                if (in_array($am['id'], $existingUserIds, true)) continue; ?>
+                if (in_array($am['id'], $existingUserIds, true)) continue;
+                $hasPaid = !empty($am['membership_id']);
+              ?>
                 <option value="<?= $am['id'] ?>">
                   <?= htmlspecialchars($am['first_name'] . ' ' . $am['last_name'], ENT_QUOTES) ?>
-                  <?= $am['membership_id'] ? '(' . htmlspecialchars($am['membership_id'], ENT_QUOTES) . ')' : '' ?>
+                  <?php if ($hasPaid): ?>
+                    (<?= htmlspecialchars($am['membership_id'], ENT_QUOTES) ?>)
+                  <?php elseif ($allowUnpaidCommittee): ?>
+                    — Unpaid
+                  <?php endif; ?>
                 </option>
               <?php endforeach; ?>
             </select>
-            <div class="form-text">Only active members are listed.</div>
+            <div class="form-text">
+              <?php if ($allowUnpaidCommittee): ?>
+                <i class="bi bi-info-circle me-1 text-warning"></i>All registered members are listed. Members labelled <em>— Unpaid</em> have no active membership.
+              <?php else: ?>
+                Only members with an active paid membership are listed.
+              <?php endif; ?>
+            </div>
           </div>
           <div class="mb-3">
             <label class="form-label fw-semibold">Role</label>

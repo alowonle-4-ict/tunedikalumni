@@ -1,4 +1,7 @@
 <?php
+require_once dirname(__DIR__) . '/config/app.php';
+requireAdmin();
+
 $pageTitle = 'Loan Management';
 $activeNav = 'loans';
 

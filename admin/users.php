@@ -1,5 +1,7 @@
 <?php
 require_once dirname(__DIR__) . '/config/app.php';
+requireAdmin();
+ensureDuesSchema();
 
 $pageTitle = 'Manage Users';
 $activeNav = 'users';
@@ -52,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                ->execute([':id' => $uid]);
             setFlash('info', 'User status toggled.');
         } elseif ($action === 'disable_2fa') {
-            $db->prepare('UPDATE users SET two_fa_enabled = 0 WHERE id = :id')
+            $db->prepare('UPDATE users SET two_fa_enabled = 0, totp_secret = NULL WHERE id = :id')
                ->execute([':id' => $uid]);
             setFlash('success', 'Two-factor authentication disabled for this member.');
         } elseif ($action === 'reset_password') {
@@ -61,14 +63,61 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 setFlash('danger', 'Password must be at least 8 characters.');
             } else {
                 $hash = password_hash($newPass, PASSWORD_DEFAULT);
-                $db->prepare('UPDATE users SET password = :p WHERE id = :id')
+                $db->prepare('UPDATE users SET password = :p, password_changed_at = NOW() WHERE id = :id')
                    ->execute([':p' => $hash, ':id' => $uid]);
-                // Fetch name for confirmation message
                 $uRow = $db->prepare('SELECT first_name, last_name FROM users WHERE id = :id');
                 $uRow->execute([':id' => $uid]);
                 $uRow = $uRow->fetch();
                 $uName = htmlspecialchars($uRow['first_name'] . ' ' . $uRow['last_name'], ENT_QUOTES);
                 setFlash('success', "Password reset for <strong>{$uName}</strong>. New password: <code>{$newPass}</code> — share it securely.");
+            }
+        } elseif ($action === 'delete_user') {
+            $uStmt = $db->prepare('SELECT * FROM users WHERE id = :id LIMIT 1');
+            $uStmt->execute([':id' => $uid]);
+            $uData = $uStmt->fetch();
+
+            if (!$uData) {
+                setFlash('danger', 'User not found.');
+            } else {
+                // Block if user has an active/pending loan
+                $loanChk = $db->prepare("SELECT COUNT(*) FROM loans WHERE user_id = :uid AND status NOT IN ('rejected','completed')");
+                $loanChk->execute([':uid' => $uid]);
+
+                // Block if user is actively guaranteeing a live loan
+                $guarChk = $db->prepare(
+                    "SELECT COUNT(*) FROM loan_guarantors lg
+                     JOIN loans l ON l.id = lg.loan_id
+                     WHERE lg.guarantor_user_id = :uid
+                       AND lg.status = 'accepted'
+                       AND l.status NOT IN ('rejected','completed')"
+                );
+                $guarChk->execute([':uid' => $uid]);
+
+                if ((int)$loanChk->fetchColumn() > 0) {
+                    setFlash('danger', 'Cannot delete — this user has an active or pending loan.');
+                } elseif ((int)$guarChk->fetchColumn() > 0) {
+                    setFlash('danger', 'Cannot delete — this user is an active loan guarantor.');
+                } else {
+                    $email = $uData['email'];
+                    try {
+                        $db->beginTransaction();
+
+                        cascadeDeleteUserData($db, $uid, $email, $uData['profile_picture'] ?? null);
+
+                        // Finally remove the user
+                        $db->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => $uid]);
+
+                        $db->commit();
+
+                        $deletedName = htmlspecialchars($uData['first_name'] . ' ' . $uData['last_name'], ENT_QUOTES);
+                        auditLog('user_delete', "Permanently deleted user #{$uid} ({$email})");
+                        setFlash('success', "User <strong>{$deletedName}</strong> has been permanently deleted.");
+                    } catch (PDOException $e) {
+                        $db->rollBack();
+                        error_log('User delete error: ' . $e->getMessage());
+                        setFlash('danger', 'An error occurred while deleting the user. Please try again.');
+                    }
+                }
             }
         }
     }
@@ -88,7 +137,110 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $in = implode(',', $ids);
             $db->exec("UPDATE users SET is_active=0 WHERE id IN ({$in})");
             setFlash('warning', count($ids) . ' user(s) deactivated.');
+        } elseif ($ids && $bulk === 'delete') {
+            $deleted = 0;
+            $skipped = 0;
+
+            foreach ($ids as $bulkUid) {
+                $loanChk = $db->prepare("SELECT COUNT(*) FROM loans WHERE user_id = :uid AND status NOT IN ('rejected','completed')");
+                $loanChk->execute([':uid' => $bulkUid]);
+                $guarChk = $db->prepare(
+                    "SELECT COUNT(*) FROM loan_guarantors lg
+                     JOIN loans l ON l.id = lg.loan_id
+                     WHERE lg.guarantor_user_id = :uid
+                       AND lg.status = 'accepted'
+                       AND l.status NOT IN ('rejected','completed')"
+                );
+                $guarChk->execute([':uid' => $bulkUid]);
+
+                if ((int)$loanChk->fetchColumn() > 0 || (int)$guarChk->fetchColumn() > 0) {
+                    $skipped++;
+                    continue;
+                }
+
+                $uStmt = $db->prepare('SELECT email, profile_picture FROM users WHERE id = :id LIMIT 1');
+                $uStmt->execute([':id' => $bulkUid]);
+                $uData = $uStmt->fetch();
+                if (!$uData) {
+                    continue;
+                }
+
+                try {
+                    $db->beginTransaction();
+                    cascadeDeleteUserData($db, $bulkUid, $uData['email'] ?? '', $uData['profile_picture'] ?? null);
+                    $db->prepare('DELETE FROM users WHERE id = :id')->execute([':id' => $bulkUid]);
+                    $db->commit();
+                    $deleted++;
+                } catch (PDOException $e) {
+                    $db->rollBack();
+                    error_log('Bulk user delete error for user ' . $bulkUid . ': ' . $e->getMessage());
+                    $skipped++;
+                }
+            }
+
+            auditLog('bulk_user_delete', "Bulk-deleted {$deleted} user(s), skipped {$skipped}");
+            $msg = "{$deleted} user(s) permanently deleted.";
+            if ($skipped) {
+                $msg .= " {$skipped} user(s) skipped (active loans/guarantees or an error occurred).";
+            }
+            setFlash($skipped ? 'warning' : 'success', $msg);
+        } elseif ($ids && $bulk === 'mark_paid') {
+            $paymentType = ($_POST['bulk_payment_type'] ?? 'dues') === 'registration' ? 'registration' : 'dues';
+            $duesPeriod  = $_POST['bulk_dues_period'] ?? 'annually';
+            if (!in_array($duesPeriod, ['monthly', 'quarterly', 'biannual', 'annually'], true)) {
+                $duesPeriod = 'annually';
+            }
+            $amount   = $paymentType === 'registration'
+                ? (float)getSetting('registration_fee', '5000')
+                : duesAmountForPeriod($duesPeriod);
+            $approver = (int)currentUserId();
+            $marked   = 0;
+
+            foreach ($ids as $bulkUid) {
+                $reference = 'ADMINMARK-' . strtoupper(bin2hex(random_bytes(4))) . '-' . $bulkUid;
+                $db->prepare(
+                    'INSERT INTO payments
+                     (user_id, amount, method, payment_type, dues_period, status, reference, notes, approved_by, approved_at, created_at, updated_at)
+                     VALUES (:uid, :amt, "manual", :ptype, :period, "success", :ref, "Bulk marked as paid by admin", :ab, NOW(), NOW(), NOW())'
+                )->execute([
+                    ':uid'    => $bulkUid,
+                    ':amt'    => $amount,
+                    ':ptype'  => $paymentType,
+                    ':period' => $paymentType === 'dues' ? $duesPeriod : null,
+                    ':ref'    => $reference,
+                    ':ab'     => $approver,
+                ]);
+
+                finalizePaymentSuccess([
+                    'user_id'      => $bulkUid,
+                    'payment_type' => $paymentType,
+                    'dues_period'  => $duesPeriod,
+                ]);
+                $marked++;
+            }
+
+            auditLog('bulk_mark_paid', "Marked {$marked} user(s) as paid ({$paymentType}" . ($paymentType === 'dues' ? ", {$duesPeriod}" : '') . ')');
+            setFlash('success', "{$marked} user(s) marked as paid.");
         }
+    }
+
+    // One-time backfill: members whose registration payment succeeded before
+    // registration payments were wired up to activate membership.
+    if ($action === 'fix_unactivated_registrations') {
+        $affected = $db->query(
+            "SELECT DISTINCT p.user_id FROM payments p
+             LEFT JOIN memberships m ON m.user_id = p.user_id
+             WHERE p.payment_type = 'registration' AND p.status = 'success' AND m.id IS NULL"
+        )->fetchAll(PDO::FETCH_COLUMN);
+
+        $fixed = 0;
+        foreach ($affected as $affectedUid) {
+            activateMembership((int)$affectedUid, 'monthly');
+            $fixed++;
+        }
+
+        auditLog('backfill_registration_activation', "Activated {$fixed} member(s) whose registration payment predated the activation fix");
+        setFlash('success', "{$fixed} member(s) activated who had already paid their registration fee.");
     }
 
     redirect(BASE_URL . '/admin/users.php');
@@ -127,14 +279,32 @@ $stmt  = $db->prepare($sql);
 $stmt->execute($params);
 $users = $stmt->fetchAll();
 
+$unactivatedRegCount = (int)$db->query(
+    "SELECT COUNT(DISTINCT p.user_id) FROM payments p
+     LEFT JOIN memberships m ON m.user_id = p.user_id
+     WHERE p.payment_type = 'registration' AND p.status = 'success' AND m.id IS NULL"
+)->fetchColumn();
+
 require_once __DIR__ . '/includes/admin_header.php';
 ?>
 
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-4">
   <h4 class="fw-bold mb-0"><i class="bi bi-people-fill me-2"></i>Users (<?= count($users) ?>)</h4>
-  <a href="<?= BASE_URL ?>/api/export_members.php" class="btn btn-outline-success btn-sm">
-    <i class="bi bi-download me-1"></i>Export CSV
-  </a>
+  <div class="d-flex gap-2">
+    <?php if ($unactivatedRegCount > 0): ?>
+      <form method="POST" class="d-inline"
+            onsubmit="return confirm('Activate membership for <?= $unactivatedRegCount ?> member(s) who already paid their registration fee but were never activated?')">
+        <?= csrfField() ?>
+        <input type="hidden" name="action" value="fix_unactivated_registrations">
+        <button type="submit" class="btn btn-warning btn-sm">
+          <i class="bi bi-wrench-adjustable me-1"></i>Fix Unactivated Registrations (<?= $unactivatedRegCount ?>)
+        </button>
+      </form>
+    <?php endif; ?>
+    <a href="<?= BASE_URL ?>/api/export_members.php" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-download me-1"></i>Export CSV
+    </a>
+  </div>
 </div>
 
 <?= renderFlash() ?>
@@ -143,12 +313,12 @@ require_once __DIR__ . '/includes/admin_header.php';
 <div class="card mb-4">
   <div class="card-body">
     <form method="GET" class="row g-2 align-items-end">
-      <div class="col-sm-6 col-md-4">
+      <div class="col-12 col-sm-6 col-md-4">
         <label class="form-label small fw-semibold">Search</label>
         <input type="text" name="q" class="form-control form-control-sm"
                placeholder="Name or email..." value="<?= htmlspecialchars($search, ENT_QUOTES) ?>">
       </div>
-      <div class="col-sm-4 col-md-2">
+      <div class="col-12 col-sm-4 col-md-2">
         <label class="form-label small fw-semibold">Role</label>
         <select name="role" class="form-select form-select-sm">
           <option value="">All Roles</option>
@@ -158,7 +328,7 @@ require_once __DIR__ . '/includes/admin_header.php';
           <option value="admin"               <?= $role === 'admin'               ? 'selected' : '' ?>>Admin</option>
         </select>
       </div>
-      <div class="col-sm-4 col-md-2">
+      <div class="col-12 col-sm-4 col-md-2">
         <label class="form-label small fw-semibold">Account Status</label>
         <select name="status" class="form-select form-select-sm">
           <option value="">All Statuses</option>
@@ -176,21 +346,33 @@ require_once __DIR__ . '/includes/admin_header.php';
 </div>
 
 <!-- ── Bulk Action Bar ──────────────────────────────────── -->
-<div id="bulkBar" class="alert alert-primary d-none d-flex align-items-center gap-3 mb-3">
+<div id="bulkBar" class="alert alert-primary d-none d-flex align-items-center gap-3 flex-wrap mb-3">
   <span class="fw-semibold small"><span id="bulkCount">0</span> selected</span>
-  <form method="post" id="bulkForm">
+  <form method="post" id="bulkForm" class="d-flex align-items-center gap-2 flex-wrap">
     <?= csrfField() ?>
     <input type="hidden" name="action" value="bulk">
     <div id="bulkHiddenInputs"></div>
-    <div class="d-flex gap-2">
-      <select name="bulk_action" class="form-select form-select-sm" style="width:auto">
-        <option value="">— Choose action —</option>
-        <option value="activate">Activate</option>
-        <option value="deactivate">Deactivate</option>
-      </select>
-      <button type="submit" class="btn btn-primary btn-sm"
-              onclick="return confirm('Apply bulk action to selected users?')">Apply</button>
-    </div>
+    <select name="bulk_action" id="bulkActionSelect" class="form-select form-select-sm" style="width:auto">
+      <option value="">— Choose action —</option>
+      <option value="activate">Activate</option>
+      <option value="deactivate">Deactivate</option>
+      <option value="mark_paid">Mark as Paid</option>
+      <option value="delete">Delete</option>
+    </select>
+
+    <select name="bulk_payment_type" id="bulkPaymentType" class="form-select form-select-sm d-none" style="width:auto">
+      <option value="registration">Registration Fee</option>
+      <option value="dues" selected>Membership Dues</option>
+    </select>
+    <select name="bulk_dues_period" id="bulkDuesPeriod" class="form-select form-select-sm d-none" style="width:auto">
+      <?php foreach (['monthly', 'quarterly', 'biannual', 'annually'] as $p): ?>
+        <option value="<?= $p ?>" <?= $p === 'annually' ? 'selected' : '' ?>>
+          <?= duesPeriodLabel($p) ?> (<?= formatCurrency(duesAmountForPeriod($p)) ?>)
+        </option>
+      <?php endforeach; ?>
+    </select>
+
+    <button type="submit" id="bulkApplyBtn" class="btn btn-primary btn-sm">Apply</button>
   </form>
 </div>
 
@@ -356,6 +538,13 @@ require_once __DIR__ . '/includes/admin_header.php';
                         <i class="bi bi-key me-1"></i>Reset Password
                       </button>
 
+                      <!-- Delete User -->
+                      <button type="button" class="btn btn-sm btn-danger js-delete-user-btn"
+                              data-uid="<?= (int)$u['id'] ?>"
+                              data-name="<?= htmlspecialchars($u['first_name'] . ' ' . $u['last_name'], ENT_QUOTES) ?>">
+                        <i class="bi bi-trash3"></i>
+                      </button>
+
                     </div>
                   <?php else: ?>
                     <span class="text-muted small">(you)</span>
@@ -439,6 +628,46 @@ require_once __DIR__ . '/includes/admin_header.php';
   </div>
 </div>
 
+<!-- ── Delete User Modal ────────────────────────────────── -->
+<div class="modal fade" id="deleteUserModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-danger">
+      <form method="POST" id="deleteUserForm">
+        <?= csrfField() ?>
+        <input type="hidden" name="action"  value="delete_user">
+        <input type="hidden" name="user_id" id="deleteUserId">
+        <div class="modal-header bg-danger text-white">
+          <h5 class="modal-title"><i class="bi bi-trash3 me-2"></i>Delete User</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="alert alert-danger d-flex gap-2 align-items-start">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+            <div>
+              <strong>This action is permanent and cannot be undone.</strong><br>
+              All data belonging to <strong id="deleteUserName"></strong> will be removed —
+              including their account, membership, payments, election records, and committee assignments.
+              Loan records and audit entries are preserved but anonymised.
+            </div>
+          </div>
+          <div class="form-check mt-3">
+            <input class="form-check-input" type="checkbox" id="deleteConfirmCheck">
+            <label class="form-check-label fw-semibold" for="deleteConfirmCheck">
+              I understand this is permanent and cannot be reversed.
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" id="deleteSubmitBtn" class="btn btn-danger fw-semibold" disabled>
+            <i class="bi bi-trash3 me-1"></i>Permanently Delete
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script>
 function confirmRoleChange(sel) {
   var name    = sel.dataset.userName;
@@ -483,6 +712,21 @@ document.querySelectorAll('.js-suspend-btn').forEach(function(btn) {
     });
 });
 
+// Delete user modal
+document.querySelectorAll('.js-delete-user-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        var name = this.dataset.name;
+        document.getElementById('deleteUserId').value   = this.dataset.uid;
+        document.getElementById('deleteUserName').textContent = name;
+        document.getElementById('deleteConfirmCheck').checked = false;
+        document.getElementById('deleteSubmitBtn').disabled   = true;
+        new bootstrap.Modal(document.getElementById('deleteUserModal')).show();
+    });
+});
+document.getElementById('deleteConfirmCheck').addEventListener('change', function() {
+    document.getElementById('deleteSubmitBtn').disabled = !this.checked;
+});
+
 // Confirm dialogs for unsuspend / enable
 document.querySelectorAll('[data-confirm]').forEach(function(el) {
     el.addEventListener('click', function(e) {
@@ -514,6 +758,39 @@ document.getElementById('selectAll').addEventListener('change', function() {
 document.querySelectorAll('.row-check').forEach(c =>
   c.addEventListener('change', updateBulkBar)
 );
+
+// Bulk action sub-fields (payment type / dues period) + dynamic confirm
+const bulkActionSelect = document.getElementById('bulkActionSelect');
+const bulkPaymentType  = document.getElementById('bulkPaymentType');
+const bulkDuesPeriod   = document.getElementById('bulkDuesPeriod');
+const bulkForm         = document.getElementById('bulkForm');
+
+function syncBulkFields() {
+  const isMarkPaid = bulkActionSelect.value === 'mark_paid';
+  bulkPaymentType.classList.toggle('d-none', !isMarkPaid);
+  bulkDuesPeriod.classList.toggle('d-none', !isMarkPaid || bulkPaymentType.value !== 'dues');
+}
+bulkActionSelect.addEventListener('change', syncBulkFields);
+bulkPaymentType.addEventListener('change', syncBulkFields);
+syncBulkFields();
+
+bulkForm.addEventListener('submit', function(e) {
+  const action = bulkActionSelect.value;
+  const count  = document.querySelectorAll('.row-check:checked').length;
+  let msg;
+  if (action === 'delete') {
+    msg = 'Permanently delete ' + count + ' user(s) and ALL of their data (payments, memberships, election records, etc.)? This cannot be undone.';
+  } else if (action === 'mark_paid') {
+    msg = 'Mark ' + count + ' user(s) as paid and activate/extend their membership accordingly?';
+  } else if (action) {
+    msg = 'Apply "' + bulkActionSelect.options[bulkActionSelect.selectedIndex].text + '" to ' + count + ' selected user(s)?';
+  } else {
+    e.preventDefault();
+    alert('Please choose an action first.');
+    return;
+  }
+  if (!confirm(msg)) e.preventDefault();
+});
 </script>
 
 <?php require_once __DIR__ . '/includes/admin_footer.php'; ?>

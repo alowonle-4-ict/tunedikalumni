@@ -1,0 +1,14 @@
+# Real credentials: copy config/database.example.php to config/database.php on the server
+config/database.php
+# Server logs
+error_log
+# Member-uploaded files (personal data) — never commit
+assets/uploads/avatars/
+assets/uploads/member_signatures/
+assets/uploads/signatures/
+assets/uploads/receipts/
+# Hosting-provider files
+cgi-bin/
+.well-known/
+nc_assets/
+parking-page.shtml

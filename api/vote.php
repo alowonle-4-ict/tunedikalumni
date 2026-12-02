@@ -41,8 +41,8 @@ if ($posId <= 0 || $appId <= 0) {
     exit;
 }
 
-// Check membership
-if (!isActiveMember($userId)) {
+// Check membership (skip if admin has allowed unpaid members to vote)
+if (!isActiveMember($userId) && getSetting('allow_unpaid_vote', '0') !== '1') {
     http_response_code(403);
     echo json_encode(['error' => 'Only active members can vote.']);
     exit;
