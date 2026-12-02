@@ -31,6 +31,14 @@ export default async function MemberLayout({ children }: { children: React.React
     ...(active ? [{ href: "/my-loans", label: "Loans", icon: "bi-bank", bg: "#e8eaf6", fg: "#3949ab", soon: true }] : []),
   ];
 
+  const panel: NavItem | null =
+    user.role === "admin"
+      ? { href: "/admin", label: "Admin Panel", icon: "bi-shield-fill-check", bg: "#fff8e1", fg: "#f57c00" }
+      : user.role === "financial_secretary"
+        ? { href: "/financial", label: "Finance Panel", icon: "bi-cash-coin", bg: "#fff8e1", fg: "#f57c00" }
+        : user.role === "nec_member"
+          ? { href: "/nec", label: "NEC Panel", icon: "bi-award-fill", bg: "#fff8e1", fg: "#f57c00" }
+          : null;
   const avatar = avatarUrl(user);
   return (
     <>
@@ -46,23 +54,15 @@ export default async function MemberLayout({ children }: { children: React.React
           </div>
           <button type="button" className="btn-close btn-close-white" data-bs-dismiss="offcanvas" />
         </div>
-        <div className="offcanvas-body p-0 overflow-y-auto">
-          <MemberNav items={items} variant="offcanvas" />
+        <div className="offcanvas-body p-0 overflow-y-auto d-flex flex-column">
+          {/* Phones have a single menu button, so this menu also carries the site links. */}
+          <MemberNav items={[{ href: "/", label: "Home", icon: "bi-house-fill", bg: "#eef2f7", fg: "#0d3b6e" }, ...items, ...(panel ? [{ ...panel, dividerBefore: true }] : [])]} variant="offcanvas" />
+          <div className="px-3 py-3 border-top mt-auto">
+            <a href="/logout" className="btn btn-outline-danger w-100 d-flex align-items-center justify-content-center gap-2">
+              <i className="bi bi-box-arrow-right" /> Sign Out
+            </a>
+          </div>
         </div>
-      </div>
-
-      <div className="dash-mobile-topbar d-md-none">
-        <button className="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#dashOffcanvas">
-          <i className="bi bi-list fs-5" />
-        </button>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={avatar} style={{ width: 30, height: 30, objectFit: "cover", borderRadius: "50%" }} alt="" />
-        <span className="fw-semibold small">{user.firstName}</span>
-        {active && (
-          <span className="badge bg-success ms-auto" style={{ fontSize: ".65rem" }}>
-            Active
-          </span>
-        )}
       </div>
 
       <div className="dash-layout">
