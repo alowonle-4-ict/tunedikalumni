@@ -4,6 +4,8 @@ import { getDb, schema } from "@/db";
 import { getCurrentUser, ROLE_LABELS } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
 import { avatarUrl, uploadUrl } from "@/lib/uploads";
+import { markNotificationsRead } from "@/app/(member)/actions";
+import { NavToggler } from "./NavToggler";
 
 const NOTIF_ICONS: Record<string, string> = {
   info: "bi-info-circle text-primary",
@@ -23,6 +25,7 @@ export async function SiteHeader() {
     getCurrentUser(),
   ]);
   const logoSrc = uploadUrl("logo", logo);
+  const shortName = siteName.trim().split(" ").filter(Boolean).slice(0, 2).join(" ");
 
   let unread = 0;
   let notifs: (typeof schema.notifications.$inferSelect)[] = [];
@@ -64,14 +67,59 @@ export async function SiteHeader() {
             ) : (
               <i className="bi bi-mortarboard-fill fs-4" />
             )}
-            {siteName}
+            <span className="d-none d-md-inline">{siteName}</span>
+            <span className="d-md-none text-truncate" style={{ maxWidth: "55vw" }}>{shortName}</span>
           </Link>
 
-          <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
-            <span className="navbar-toggler-icon" />
-          </button>
+          {/* Right-hand group: the bell stays visible on phones, next to the single menu button */}
+          <div className="d-flex align-items-center gap-1 ms-auto order-lg-2 ms-lg-2">
+            {user && (
+              <div className="dropdown">
+                <a className="nav-link position-relative text-white px-2" href="#" data-bs-toggle="dropdown" id="notifBell" aria-label="Notifications">
+                  <i className="bi bi-bell-fill" />
+                  {unread > 0 && (
+                    <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style={{ fontSize: ".6rem" }}>
+                      {unread > 9 ? "9+" : unread}
+                    </span>
+                  )}
+                </a>
+                <ul className="dropdown-menu dropdown-menu-end" style={{ minWidth: 300, maxWidth: "92vw", maxHeight: 400, overflowY: "auto" }}>
+                  <li className="px-3 py-2 d-flex justify-content-between align-items-center border-bottom">
+                    <span className="fw-semibold small">Notifications</span>
+                    {unread > 0 && (
+                      <form action={markNotificationsRead}>
+                        <button type="submit" className="btn btn-link btn-sm p-0 small text-primary text-decoration-none">Mark all read</button>
+                      </form>
+                    )}
+                  </li>
+                  {notifs.length === 0 ? (
+                    <li className="px-3 py-4 text-center text-muted small">
+                      <i className="bi bi-bell-slash d-block fs-3 mb-2" />
+                      No notifications
+                    </li>
+                  ) : (
+                    notifs.map((n) => (
+                      <li key={n.id}>
+                        <a href={n.link || "#"} className={`dropdown-item py-2 ${n.isRead ? "" : "bg-light"}`} style={{ whiteSpace: "normal" }}>
+                          <div className="d-flex gap-2 align-items-start">
+                            <i className={`bi ${NOTIF_ICONS[n.type] ?? "bi-bell text-secondary"} mt-1 flex-shrink-0`} />
+                            <div>
+                              <div className="small fw-semibold">{n.title}</div>
+                              {n.message && <div className="text-muted" style={{ fontSize: ".75rem" }}>{n.message.slice(0, 80)}</div>}
+                              <div className="text-muted" style={{ fontSize: ".7rem" }}>{fmtShort(n.createdAt)}</div>
+                            </div>
+                          </div>
+                        </a>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </div>
+            )}
+            <NavToggler />
+          </div>
 
-          <div className="collapse navbar-collapse" id="mainNav">
+          <div className="collapse navbar-collapse order-lg-1" id="mainNav">
             <ul className="navbar-nav ms-auto align-items-lg-center gap-lg-1">
               <li className="nav-item">
                 <Link className="nav-link" href="/">Home</Link>
@@ -86,49 +134,6 @@ export async function SiteHeader() {
                       <Link className="nav-link" href={panel.href}>{panel.navLabel ?? panel.label}</Link>
                     </li>
                   )}
-                  <li className="nav-item dropdown">
-                    <a className="nav-link position-relative" href="#" data-bs-toggle="dropdown" id="notifBell">
-                      <i className="bi bi-bell-fill" />
-                      {unread > 0 && (
-                        <span
-                          className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
-                          style={{ fontSize: ".6rem" }}
-                        >
-                          {unread > 9 ? "9+" : unread}
-                        </span>
-                      )}
-                    </a>
-                    <ul className="dropdown-menu dropdown-menu-end" style={{ minWidth: 320, maxHeight: 400, overflowY: "auto" }}>
-                      <li className="px-3 py-2 border-bottom">
-                        <span className="fw-semibold small">Notifications</span>
-                      </li>
-                      {notifs.length === 0 ? (
-                        <li className="px-3 py-4 text-center text-muted small">
-                          <i className="bi bi-bell-slash d-block fs-3 mb-2" />
-                          No notifications
-                        </li>
-                      ) : (
-                        notifs.map((n) => (
-                          <li key={n.id}>
-                            <a href={n.link || "#"} className={`dropdown-item py-2 ${n.isRead ? "" : "bg-light"}`}>
-                              <div className="d-flex gap-2 align-items-start">
-                                <i className={`bi ${NOTIF_ICONS[n.type] ?? "bi-bell text-secondary"} mt-1 flex-shrink-0`} />
-                                <div>
-                                  <div className="small fw-semibold">{n.title}</div>
-                                  {n.message && (
-                                    <div className="text-muted" style={{ fontSize: ".75rem" }}>
-                                      {n.message.slice(0, 80)}
-                                    </div>
-                                  )}
-                                  <div className="text-muted" style={{ fontSize: ".7rem" }}>{fmtShort(n.createdAt)}</div>
-                                </div>
-                              </div>
-                            </a>
-                          </li>
-                        ))
-                      )}
-                    </ul>
-                  </li>
                   <li className="nav-item">
                     <a className="nav-link d-flex align-items-center gap-2" href="#" data-bs-toggle="offcanvas" data-bs-target="#userSidebar">
                       {/* eslint-disable-next-line @next/next/no-img-element */}

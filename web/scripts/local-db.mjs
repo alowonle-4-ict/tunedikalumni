@@ -23,6 +23,12 @@ const settings = {
   favicon: "6fd785736d56e8bc8a8411d1e8d3121e.png",
   registration_fee: "5000",
   require_email_verification: "0",
+  dues_monthly: "1000",
+  bank_name: "Test Bank",
+  account_number: "0123456789",
+  account_name: "TUNEDIK Alumni (test)",
+  enable_offline_payment: "1",
+  constitution_pdf: "87bcf7ab747eb395a780a5e85e5fbb99.pdf",
 };
 for (const [k, v] of Object.entries(settings)) {
   await db.query("INSERT INTO settings (setting_key, setting_value) VALUES ($1, $2)", [k, v]);
@@ -40,6 +46,7 @@ const accounts = [
   { first: "Musa", last: "Member", email: "member@test.local", role: "member", password: pw() },
   { first: "Tolu", last: "Twofactor", email: "2fa@test.local", role: "member", password: pw(), totp: true },
   { first: "Bayo", last: "Bulk", email: null, phone: "08030000001", role: "member", password: "12345678", mustChange: true },
+  { first: "Amaka", last: "Active", email: "active@test.local", role: "member", password: pw(), activeMember: true },
   { first: "Sade", last: "Suspended", email: "suspended@test.local", role: "member", password: pw(), suspended: true },
 ];
 for (const a of accounts) {
@@ -50,7 +57,11 @@ for (const a of accounts) {
   );
 }
 await db.query(`INSERT INTO memberships (user_id, membership_id, location_code, serial_number, status) SELECT id, '08/TUN/OTH/0001', 'OTH', 1, 'pending' FROM users WHERE phone='08030000001'`);
-await db.query(`INSERT INTO membership_serials (location_code, last_serial) VALUES ('OTH', 1)`);
+await db.query(`INSERT INTO membership_serials (location_code, last_serial) VALUES ('OTH', 1), ('LAG', 7)`);
+await db.query(`UPDATE users SET state='Lagos', department='Computer Science', graduation_year=2012, phone='08031112222', current_job_role='Engineer', date_of_birth = (CURRENT_DATE - INTERVAL '30 years')::date WHERE email='active@test.local'`);
+await db.query(`INSERT INTO memberships (user_id, membership_id, location_code, serial_number, status, membership_start_date, membership_expiry_date) SELECT id, '08/TUN/LAG/0007', 'LAG', 7, 'active', CURRENT_DATE - 20, CURRENT_DATE + 20 FROM users WHERE email='active@test.local'`);
+await db.query(`INSERT INTO payments (user_id, amount, method, payment_type, status, reference, approved_at) SELECT id, 5000, 'paystack', 'registration', 'success', 'TUN-LOCALTEST0001-1', now() FROM users WHERE email='active@test.local'`);
+await db.query(`INSERT INTO notifications (user_id, title, message, type) SELECT id, 'Welcome to the new site', 'This is a test notification.', 'info' FROM users WHERE email='active@test.local'`);
 
 writeFileSync(
   ".local-test-accounts.txt",

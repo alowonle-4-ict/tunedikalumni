@@ -85,6 +85,38 @@ ${button(link, "Verify Email Address")}
   return sendMail(user, `Verify Your Email — ${site}`, "Verify Your Email Address", body, `Dear ${user.firstName}, please verify your email by visiting: ${link} (expires in 24 hours)`);
 }
 
+export async function sendPaymentConfirmationEmail(
+  user: { email: string | null; firstName: string; lastName: string },
+  membership: { membershipId: string; membershipExpiryDate: string | null },
+  amount: number,
+) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const memId = esc(membership.membershipId);
+  const expiry = membership.membershipExpiryDate
+    ? new Date(`${membership.membershipExpiryDate}T12:00:00Z`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+    : "—";
+  const amt = naira(amount);
+  const row = (label: string, value: string, shaded: boolean) =>
+    `<tr${shaded ? ' style="background:#f4f6f8;"' : ""}><td style="padding:10px 14px;font-weight:bold;color:#333;width:40%;">${label}</td><td style="padding:10px 14px;color:#555;">${value}</td></tr>`;
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(user.firstName)}</strong>,</p>
+<p style="color:#555;">Your payment of <strong>${amt}</strong> has been received and your membership is now <strong style="color:#198754;">ACTIVE</strong>.</p>
+<table style="width:100%;border-collapse:collapse;margin:20px 0;">
+${row("Membership ID", `<strong style="color:#0d3b6e;">${memId}</strong>`, true)}${row("Expiry Date", expiry, false)}${row("Amount Paid", amt, true)}
+</table>
+<p style="color:#555;">Keep this email as proof of your membership.</p>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
+  return sendMail(user, `Membership Activated — ${membership.membershipId}`, "Membership Activated", body, `Dear ${user.firstName}, your membership ${membership.membershipId} is now active. Expires: ${expiry}.`);
+}
+
+export async function sendReceiptSubmittedEmail(user: { email: string | null; firstName: string; lastName: string }) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(user.firstName)}</strong>,</p>
+<p style="color:#555;">Thank you for submitting your payment receipt. It has been received and is awaiting verification by our financial team.</p>
+<p style="color:#555;">You will receive another email once your payment has been approved and your membership activated.</p>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
+  return sendMail(user, "Payment Receipt Received — Pending Verification", "Receipt Received — Pending Verification", body, `Dear ${user.firstName}, your payment receipt has been received and is pending verification.`);
+}
+
 export async function sendPasswordResetEmail(user: { email: string | null; firstName: string; lastName: string }, token: string) {
   const site = await getSetting("site_name", "TUNEDIK Alumni");
   const link = `${appUrl()}/reset-password?token=${encodeURIComponent(token)}`;

@@ -8,3 +8,4 @@ out/
 next-env.d.ts
 .pglite/
 .local-test-accounts.txt
+.uploads/

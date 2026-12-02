@@ -1,0 +1,45 @@
+    
+    .receipt-root { font-family: Arial, Helvetica, sans-serif; font-size: 13px; color: #1a1a1a; background: #f0f0f0; }
+
+    .receipt-root .page { max-width: 720px; margin: 30px auto; background: #fff; padding: 0; box-shadow: 0 2px 16px rgba(0,0,0,.12); }
+
+    .receipt-root /* Header */
+    .receipt-header { background: #0d3b6e; color: #fff; padding: 28px 36px; display: flex; justify-content: space-between; align-items: center; }
+    .receipt-root .receipt-header .org-name { font-size: 20px; font-weight: 700; }
+    .receipt-root .receipt-header .org-meta { font-size: 11px; opacity: .8; margin-top: 4px; }
+    .receipt-root .receipt-header .logo img { max-height: 56px; max-width: 120px; object-fit: contain; }
+    .receipt-root .receipt-title-bar { background: #1a5fa8; color: #fff; padding: 10px 36px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    .receipt-root .receipt-title-bar .title { font-size: 16px; font-weight: 700; letter-spacing: .5px; }
+
+    .receipt-root /* Body */
+    .receipt-body { padding: 28px 36px; }
+    .receipt-root .section { margin-bottom: 22px; }
+    .receipt-root .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: #1a5fa8; border-bottom: 2px solid #1a5fa8; padding-bottom: 4px; margin-bottom: 12px; }
+
+    .receipt-root .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; }
+    .receipt-root .info-item .label { font-size: 10px; text-transform: uppercase; color: #888; letter-spacing: .5px; }
+    .receipt-root .info-item .value { font-size: 13px; font-weight: 600; color: #111; margin-top: 1px; }
+
+    .receipt-root .amount-box { background: #f0f7ff; border: 2px solid #1a5fa8; border-radius: 8px; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; margin: 20px 0; }
+    .receipt-root .amount-box .amount-label { font-size: 13px; color: #555; }
+    .receipt-root .amount-box .amount-value { font-size: 28px; font-weight: 800; color: #0d3b6e; }
+
+    .receipt-root .badge-success { background: #d1fae5; color: #065f46; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; display: inline-block; }
+
+    .receipt-root /* Footer */
+    .receipt-footer { background: #f8f9fa; border-top: 1px solid #e9ecef; padding: 16px 36px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #888; }
+    .receipt-root .signature-block { text-align: right; }
+    .receipt-root .signature-block .sig-name { font-weight: 700; color: #333; font-size: 12px; }
+
+    .receipt-root /* Print actions — hide when printing */
+    .print-actions { text-align: center; padding: 20px; background: #f0f0f0; }
+    .receipt-root .print-actions button, .receipt-root .print-actions a { margin: 0 6px; padding: 8px 20px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; text-decoration: none; display: inline-block; }
+    .receipt-root .btn-print { background: #0d3b6e; color: #fff; }
+    .receipt-root .btn-back { background: #fff; color: #333; border: 1px solid #ccc !important; }
+
+   @media print {
+      nav, footer, .wa-float { display: none !important; }
+      .receipt-root { background: #fff; }
+      .receipt-root .page { box-shadow: none; margin: 0; max-width: 100%; }
+      .receipt-root .print-actions { display: none; }
+    }
