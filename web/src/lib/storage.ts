@@ -7,14 +7,15 @@ import { del, get, put } from "@vercel/blob";
 /**
  * Uploaded files. On Vercel they go to Vercel Blob; locally (no BLOB_READ_WRITE_TOKEN)
  * they go to ./.uploads. What gets stored in the database:
- *   https://…           public Blob file (avatars, logo) — shown directly
- *   blob:<pathname>     private Blob file (receipts, signatures) — served by /files after a permission check
+ *   blob:<pathname>     file in the (private) Blob store — served by /files, which decides who may see it
+ *   https://…           an external URL — shown directly
  *   local:<pathname>    local development file — served by /files
  *   <bare filename>     file still on the old PHP server (until the phase 6 migration copies it)
  */
 
 const LOCAL_DIR = path.join(process.cwd(), ".uploads");
-const useBlob = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+/** On Vercel the connected store sets BLOB_STORE_ID (auth via Vercel OIDC); a token also works. */
+export const useBlob = () => !!(process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN);
 
 const MIME_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -49,12 +50,9 @@ export async function saveUpload(
 
   const pathname = `${folder}/${randomBytes(16).toString("hex")}.${MIME_EXT[mime]}`;
   if (useBlob()) {
-    const blob = await put(pathname, buf, {
-      access: opts.private ? "private" : "public",
-      contentType: mime,
-      addRandomSuffix: false,
-    });
-    return { ok: true, value: opts.private ? `blob:${blob.pathname}` : blob.url };
+    // The store is private; /files serves photos and logos to everyone and checks permission for the rest.
+    const blob = await put(pathname, buf, { access: "private", contentType: mime, addRandomSuffix: false });
+    return { ok: true, value: `blob:${blob.pathname}` };
   }
   await mkdir(path.join(LOCAL_DIR, folder), { recursive: true });
   await writeFile(path.join(LOCAL_DIR, pathname), buf);
