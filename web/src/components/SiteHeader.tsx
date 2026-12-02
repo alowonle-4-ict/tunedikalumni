@@ -4,7 +4,7 @@ import { getDb, schema } from "@/db";
 import { getCurrentUser, ROLE_LABELS } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
 import { avatarUrl, uploadUrl } from "@/lib/uploads";
-import { markNotificationsRead } from "@/app/(member)/actions";
+import { markNotificationsRead } from "@/app/(site)/(member)/actions";
 import { NavToggler } from "./NavToggler";
 
 const NOTIF_ICONS: Record<string, string> = {
