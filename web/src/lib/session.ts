@@ -84,6 +84,16 @@ export async function clearPending2fa(): Promise<void> {
   (await cookies()).delete(PENDING_2FA_COOKIE);
 }
 
+/** Tamper-proof token carrying a small value through a form (e.g. a pending 2FA secret). */
+export async function signValue(purpose: string, value: string, maxAgeSeconds = 1800): Promise<string> {
+  return sign({ p: purpose, v: value }, maxAgeSeconds);
+}
+
+export async function verifySignedValue(purpose: string, token: string): Promise<string | null> {
+  const p = await verify<{ p: string; v: string }>(token);
+  return p && p.p === purpose ? p.v : null;
+}
+
 export async function setResendVerify(uid: number): Promise<void> {
   const maxAge = 3600;
   (await cookies()).set(RESEND_VERIFY_COOKIE, await sign({ uid }, maxAge), { ...cookieBase, maxAge });

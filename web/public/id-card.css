@@ -1,0 +1,306 @@
+/* ═══════════════════════════════════════════════════
+   TUNEDIK ID Card — ISO/IEC 7810 ID-1
+   Physical:  85.6 × 54 mm  →  323 × 204 px @ 96dpi
+   On screen: scale(1.78) → ~575 × 363 px visible
+   ═══════════════════════════════════════════════════ */
+
+/* -- Tokens ---------------------------------------- */
+:root {
+  --ic-blue:   #1a3a5c;   /* primary panel navy      */
+  --ic-blue2:  #0d2237;   /* deeper accent           */
+  --ic-white:  #ffffff;
+  --ic-ink:    #0d1b2a;   /* name / dark text        */
+  --ic-label:  #444444;
+  --ic-value:  #222222;
+  --ic-muted:  #888888;
+  --ic-divider:#d4d8e2;
+  --ic-gold:   #f5a623;
+}
+
+/* -- Stage — portrait: cards stacked vertically ---- */
+#card-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 36px;
+  width: 100%;
+}
+.card-wrap  { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
+.card-label { font-size: .7rem; font-weight: 700; letter-spacing: .12em; color: #999; }
+
+/* ═══════════════════════════════════════════════════
+   SHELL — white background, precise grid of rows
+   Scale is applied by JS (resizeCards) so the card
+   always fits the available viewport width.
+   ═══════════════════════════════════════════════════ */
+.id-card {
+  width:  323px;
+  height: 204px;
+
+  /* JS sets transform + margins at runtime */
+  transform-origin: top left;
+
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+  background: var(--ic-white);
+  box-shadow: 0 14px 50px rgba(0,0,0,.30), 0 2px 8px rgba(0,0,0,.12);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* ═══════════════════════════════════════════════════
+   FRONT — BLUE LEFT PANEL
+   ═══════════════════════════════════════════════════ */
+.ic-left {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 112px;
+  background: linear-gradient(175deg, var(--ic-blue) 0%, var(--ic-blue2) 100%);
+  border-radius: 12px 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 6px;
+  z-index: 1;
+  overflow: visible;
+}
+
+/* White circle notch on the right edge — creates concave gap for photo */
+.ic-cutout {
+  position: absolute;
+  right: -42px;          /* half of 84px diameter sticks into white area */
+  top: 50%;
+  transform: translateY(-50%);
+  width: 84px;
+  height: 84px;
+  background: var(--ic-white);
+  border-radius: 50%;
+  z-index: 2;
+}
+
+.ic-left-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  position: relative;
+  z-index: 3;
+}
+.ic-ll-wrap  { background: #fff; border-radius: 6px; padding: 3px 6px; display: flex; align-items: center; justify-content: center; }
+.ic-ll       { height: 30px; object-fit: contain; display: block; }
+.ic-ll-icon  { font-size: 22px; color: #fff; }
+.ic-left-org { display: flex; flex-direction: column; align-items: center; }
+.ic-left-name { font-size: 7px; font-weight: 800; color: rgba(255,255,255,.95); text-align: center; line-height: 1.3; margin-top: 2px; }
+.ic-left-sub  { font-size: 5px; color: rgba(255,255,255,.55); text-align: center; }
+
+.ic-left-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  z-index: 3;
+}
+.ic-valid-val { font-size: 6px; font-weight: 700; color: rgba(255,255,255,.85); text-align: center; }
+.ic-valid-lbl { font-size: 5px; color: rgba(255,255,255,.45); text-transform: uppercase; letter-spacing: .5px; }
+
+/* ═══════════════════════════════════════════════════
+   FRONT — CIRCULAR PHOTO
+   Centre is at x=112px (right edge of panel), y=102px (card mid)
+   Diameter 78px (radius 39px)  →  extends from x=73 to x=151
+   ═══════════════════════════════════════════════════ */
+.ic-photo-wrap {
+  position: absolute;
+  left: 112px;           /* center at panel right edge */
+  top:  50%;
+  transform: translate(-50%, -50%);
+  width:  78px;
+  height: 78px;
+  border-radius: 50%;
+  border: 3.5px solid var(--ic-white);
+  box-shadow: 0 3px 12px rgba(0,0,0,.30);
+  overflow: hidden;
+  z-index: 4;
+  background: #ccc;
+}
+.ic-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 5%;
+  display: block;
+}
+
+/* ═══════════════════════════════════════════════════
+   FRONT — WHITE RIGHT CONTENT AREA
+   Starts at x=153px (photo right edge + 2px gap)
+   ═══════════════════════════════════════════════════ */
+.ic-right {
+  position: absolute;
+  left:  153px;
+  right:   0;
+  top:     0;
+  bottom:  0;
+  padding: 7px 7px 5px 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+}
+
+.ic-card-badge {
+  font-size: 5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--ic-muted);
+  text-transform: uppercase;
+}
+
+.ic-member-name {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--ic-ink);
+  line-height: 1.2;
+  letter-spacing: .2px;
+}
+
+.ic-role {
+  font-size: 8px;
+  font-weight: 600;
+  color: var(--ic-blue);
+  margin-top: 1px;
+}
+.ic-role-exco { color: var(--ic-gold); }
+
+.ic-divider {
+  height: 1px;
+  background: var(--ic-divider);
+  margin: 3px 0 0; /* rows now self-centre via justify-content:center */
+}
+
+/* Info rows — flex:1 fills space, justify-content:center vertically centres the rows in it */
+.ic-rows  { display: flex; flex-direction: column; gap: 3px; flex: 1; justify-content: center; }
+.ic-row   { display: flex; align-items: baseline; gap: 3px; line-height: 1.4; }
+.ic-rl    { font-size: 8px; font-weight: 700; color: var(--ic-label); min-width: 38px; }
+.ic-rs    { font-size: 8px; color: var(--ic-muted); flex-shrink: 0; }
+.ic-rv    { font-size: 8px; color: var(--ic-value); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ic-rv-id { font-family: 'Courier New', monospace; font-weight: 700; font-size: 8.5px; color: var(--ic-blue); }
+
+/* Signature — centred, lifted from bottom edge */
+.ic-sig-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;   /* centred horizontally */
+  padding-top: 3px;
+  margin-bottom: 6px;        /* lifts it up from the very bottom */
+  border-top: 1px solid var(--ic-divider);
+}
+.ic-sig-block   { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.ic-sig-img     { max-height: 18px; max-width: 70px; object-fit: contain; }
+.ic-sig-blank   { width: 70px; border-bottom: 1px solid #bbb; height: 16px; }
+.ic-sig-lbl     { font-size: 5px; color: var(--ic-muted); }
+
+/* ═══════════════════════════════════════════════════
+   BACK — MIRRORED: blue panel on RIGHT, text on LEFT
+   ═══════════════════════════════════════════════════ */
+#card-back {
+  /* overrides */
+}
+
+/* Blue right panel */
+.ic-right-panel {
+  position: absolute;
+  right: 0; top: 0; bottom: 0;
+  width: 112px;
+  background: linear-gradient(175deg, var(--ic-blue) 0%, var(--ic-blue2) 100%);
+  border-radius: 0 12px 12px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 6px;
+  z-index: 1;
+}
+.ic-rp-head   { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 3; }
+.ic-rp-year   { font-size: 5.5px; color: rgba(255,255,255,.55); letter-spacing: .5px; text-transform: uppercase; }
+.ic-rp-qr     { position: relative; z-index: 5; background: #fff; border-radius: 4px; padding: 3px; }
+#back-qr canvas {
+  display: block;
+  width:  60px !important;
+  height: 60px !important;
+  border-radius: 2px;
+  background: #fff;
+  padding: 2px;
+}
+.ic-rp-foot   { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 3; }
+.ic-rp-verify { font-size: 5px; color: rgba(255,255,255,.55); text-transform: uppercase; letter-spacing: .5px; }
+
+/* White left content (back) */
+.ic-back-left {
+  position: absolute;
+  left: 0; right: 112px; top: 0; bottom: 0;
+  padding: 16px 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+.ic-bl-head {
+  display: flex;
+  flex-direction: column;   /* stack logo above name */
+  align-items: center;      /* centred */
+  gap: 3px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--ic-divider);
+}
+.ic-bl-logo    { height: 22px; object-fit: contain; } /* bigger logo */
+.ic-bl-orgname { font-size: 7.5px; font-weight: 800; color: var(--ic-blue); text-align: center; letter-spacing: .3px; }
+
+.ic-bl-body {
+  flex: 1;
+  font-size: 8px;
+  color: #444;
+  line-height: 1.6;
+  overflow: hidden;
+  padding: 4px 0 2px;
+  text-align: center;
+}
+
+.ic-bl-sig  { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: 8px; } /* centred + lifted */
+.ic-bl-sigimg  { max-height: 20px; max-width: 90px; object-fit: contain; }
+.ic-bl-sigline { width: 90px; border-bottom: 1px solid #bbb; height: 18px; }
+.ic-bl-siglbl  { font-size: 5.5px; color: var(--ic-muted); }
+
+/* ═══════════════════════════════════════════════════
+   PRINT
+   ═══════════════════════════════════════════════════ */
+@media print {
+  @page { size: A4 portrait; margin: 15mm 20mm; }
+
+  nav, .no-print, footer,
+  section > .container > :not(#card-stage) { display: none !important; }
+  body      { background: #fff; margin: 0; }
+  section   { padding: 0 !important; }
+  .container { max-width: 100% !important; padding: 0 !important; }
+
+  #card-stage {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 10mm !important;
+    padding: 0 !important;
+  }
+  .card-wrap  { gap: 0 !important; }
+  .card-label { display: none !important; }
+
+  .id-card {
+    transform: none !important;
+    margin-right:  0 !important;
+    margin-bottom: 0 !important;
+    width:  85.6mm !important;
+    height: 54mm !important;
+    border-radius: 3mm !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

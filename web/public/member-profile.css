@@ -1,0 +1,16 @@
+    .mp-root { background: #f0f4f8; min-height: 100vh; display: flex; flex-direction: column; }
+    .mp-root .profile-card { max-width: 420px; width: 100%; }
+    .mp-root .avatar-ring {
+      width: 110px; height: 110px; border-radius: 50%;
+      border: 4px solid #1a3a5c; object-fit: cover;
+      object-position: center 5%; background: #dde3ec;
+    }
+    .mp-root .badge-active { background: #d1fae5; color: #065f46; font-size: .72rem; border-radius: 20px; padding: 3px 12px; font-weight: 600; }
+    .mp-root .info-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid #e8ecf0; }
+    .mp-root .info-row:last-child { border-bottom: none; }
+    .mp-root .info-icon { width: 32px; height: 32px; border-radius: 8px; background: #e8eef8; color: #1a3a5c;
+                 display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1rem; }
+    .mp-root .info-label { font-size: .7rem; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 1px; }
+    .mp-root .info-value { font-size: .92rem; color: #1a1a2e; font-weight: 600; word-break: break-word; }
+    .mp-root .org-brand { font-size: .78rem; font-weight: 700; color: #1a3a5c; letter-spacing: .05em; }
+    .mp-root .verify-pill { background: #1a3a5c; color: #fff; font-size: .68rem; border-radius: 20px; padding: 4px 14px; letter-spacing: .06em; }

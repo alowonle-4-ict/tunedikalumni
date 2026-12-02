@@ -4,6 +4,7 @@ import { getDb, schema } from "@/db";
 import { getCurrentUser, ROLE_LABELS } from "@/lib/auth";
 import { getSetting } from "@/lib/settings";
 import { avatarUrl, uploadUrl } from "@/lib/uploads";
+import { markNotificationsRead } from "@/app/(member)/actions";
 
 const NOTIF_ICONS: Record<string, string> = {
   info: "bi-info-circle text-primary",
@@ -99,8 +100,13 @@ export async function SiteHeader() {
                       )}
                     </a>
                     <ul className="dropdown-menu dropdown-menu-end" style={{ minWidth: 320, maxHeight: 400, overflowY: "auto" }}>
-                      <li className="px-3 py-2 border-bottom">
+                      <li className="px-3 py-2 d-flex justify-content-between align-items-center border-bottom">
                         <span className="fw-semibold small">Notifications</span>
+                        {unread > 0 && (
+                          <form action={markNotificationsRead}>
+                            <button type="submit" className="btn btn-link btn-sm p-0 small text-primary text-decoration-none">Mark all read</button>
+                          </form>
+                        )}
                       </li>
                       {notifs.length === 0 ? (
                         <li className="px-3 py-4 text-center text-muted small">
