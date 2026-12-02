@@ -8,7 +8,7 @@ import { hashPassword, requireRole } from "@/lib/auth";
 import { setFlash } from "@/lib/flash";
 import { auditLog } from "@/lib/security";
 import { updateSetting, getSetting } from "@/lib/settings";
-import { deleteUpload, IMAGE_TYPES, saveUpload } from "@/lib/storage";
+import { deleteUpload, IMAGE_TYPES, saveUpload, MAX_UPLOAD_BYTES } from "@/lib/storage";
 import { sendBulkEmail } from "@/lib/mailer";
 import { todayLagos } from "@/lib/format";
 import {
@@ -361,7 +361,7 @@ export async function saveSettingsAction(_: PanelState, fd: FormData): Promise<P
       if (section === "documents") errors.push("Please select a PDF file to upload.");
       continue;
     }
-    const r = await saveUpload(up.folder, f, { allowed: up.types, maxBytes: 10 * 1024 * 1024, private: false, label: up.types.includes("application/pdf") ? "PDF" : "JPG, PNG, GIF, WebP" });
+    const r = await saveUpload(up.folder, f, { allowed: up.types, maxBytes: MAX_UPLOAD_BYTES, private: false, label: up.types.includes("application/pdf") ? "PDF" : "JPG, PNG, GIF, WebP" });
     if (!r.ok) errors.push(`${up.label}: ${r.error}`);
     else {
       const old = await getSetting(up.field);

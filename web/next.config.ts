@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Embedded Postgres for local testing loads its own WebAssembly files; keep it out of the bundle.
   serverExternalPackages: ["@electric-sql/pglite"],
+  // Uploads go through server actions (default limit 1 MB). Vercel functions accept at most
+  // 4.5 MB per request, so files are capped at 4 MB (MAX_UPLOAD_BYTES in lib/storage.ts).
+  experimental: { serverActions: { bodySizeLimit: "4.5mb" } },
   // Old PHP URLs keep working after cut-over (bookmarks, emailed links).
   async redirects() {
     return [
@@ -24,6 +27,24 @@ const nextConfig: NextConfig = {
       { source: "/pages/id_card.php", destination: "/id-card", permanent: true },
       { source: "/pages/member_profile.php", destination: "/member-profile", permanent: true },
       { source: "/pages/receipt.php", has: [{ type: "query", key: "id", value: "(?<id>[0-9]+)" }], destination: "/receipt/:id", permanent: true },
+      { source: "/pages/announcements.php", destination: "/announcements", permanent: true },
+      { source: "/pages/events.php", destination: "/events", permanent: true },
+      { source: "/pages/committees.php", destination: "/committees", permanent: true },
+      { source: "/pages/committee_detail.php", has: [{ type: "query", key: "id", value: "(?<id>[0-9]+)" }], destination: "/committees/:id", permanent: true },
+      { source: "/pages/forum.php", destination: "/forum", permanent: true },
+      { source: "/pages/forum_category.php", has: [{ type: "query", key: "id", value: "(?<id>[0-9]+)" }], destination: "/forum/category/:id", permanent: true },
+      { source: "/pages/forum_topic.php", has: [{ type: "query", key: "id", value: "(?<id>[0-9]+)" }], destination: "/forum/topic/:id", permanent: true },
+      { source: "/pages/forum_new_topic.php", has: [{ type: "query", key: "category_id", value: "(?<cat>[0-9]+)" }], destination: "/forum/new?category=:cat", permanent: true },
+      { source: "/pages/donations.php", destination: "/donations", permanent: true },
+      { source: "/pages/donate.php", destination: "/donate", permanent: true },
+      { source: "/pages/donate_verify.php", destination: "/donate/verify", permanent: true },
+      { source: "/admin/announcements.php", destination: "/admin/announcements", permanent: true },
+      { source: "/admin/events.php", destination: "/admin/events", permanent: true },
+      { source: "/admin/committees.php", destination: "/admin/committees", permanent: true },
+      { source: "/admin/committee_view.php", has: [{ type: "query", key: "id", value: "(?<id>[0-9]+)" }], destination: "/admin/committees/:id", permanent: true },
+      { source: "/admin/forum.php", destination: "/admin/forum", permanent: true },
+      { source: "/admin/donations.php", destination: "/admin/donations", permanent: true },
+      { source: "/admin/donation_view.php", has: [{ type: "query", key: "id", value: "(?<id>[0-9]+)" }], destination: "/admin/donations/:id", permanent: true },
       { source: "/admin/index.php", destination: "/admin", permanent: true },
       { source: "/admin/users.php", destination: "/admin/users", permanent: true },
       { source: "/admin/bulk_upload_users.php", destination: "/admin/bulk-upload", permanent: true },

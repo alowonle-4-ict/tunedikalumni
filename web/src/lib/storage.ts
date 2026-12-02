@@ -96,5 +96,8 @@ export async function readUpload(value: string): Promise<{ body: ReadableStream 
   return null;
 }
 
+/** Largest file a form may upload (Vercel caps request bodies at 4.5 MB). */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
+
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
 export const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/gif", "application/pdf"];

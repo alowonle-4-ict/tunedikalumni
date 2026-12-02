@@ -9,7 +9,7 @@ import { setFlash } from "@/lib/flash";
 import { verifyTotp } from "@/lib/totp";
 import { verifySignedValue } from "@/lib/session";
 import { regenerateMembershipIdIfPlaceholder } from "@/lib/location";
-import { deleteUpload, IMAGE_TYPES, RECEIPT_TYPES, saveUpload } from "@/lib/storage";
+import { deleteUpload, IMAGE_TYPES, RECEIPT_TYPES, saveUpload, MAX_UPLOAD_BYTES } from "@/lib/storage";
 import { asDuesPeriod, feeSettings, getMembership, hasPaidRegistration } from "@/lib/membership";
 import { generateReference, paystackEnabled, paystackInitialize } from "@/lib/paystack";
 import { getSetting, appUrl } from "@/lib/settings";
@@ -218,7 +218,7 @@ export async function submitOfflineReceipt(_: ActionState, fd: FormData): Promis
   const fee = period ? fees.periodAmounts[period] : fees.registrationFee;
   const up = await saveUpload("receipts", fd.get("receipt") as File | null, {
     allowed: RECEIPT_TYPES,
-    maxBytes: 10 * 1024 * 1024,
+    maxBytes: MAX_UPLOAD_BYTES,
     private: true,
     label: "JPG, PNG, GIF, PDF",
   });

@@ -789,3 +789,12 @@ main { flex: 1; }
   .membership-id   { font-size: 1.15rem; }
   .footer-custom   { padding-top: 40px !important; }
 }
+
+/* ── Public donation page (pages/donate.php) ── */
+.donate-page { background: #f8f9fa; min-height: 100vh; }
+.donate-hero { background: linear-gradient(135deg, #1a237e 0%, #283593 50%, #1565c0 100%); color: #fff; padding: 3rem 0 5rem; }
+.donate-card { background: #fff; border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,.12); margin-top: -3rem; }
+.amount-btn { cursor: pointer; border: 2px solid #dee2e6; border-radius: 8px; padding: .5rem 1rem; transition: .15s; background: #fff; font-weight: 600; }
+.amount-btn:hover, .amount-btn.active { border-color: #1565c0; background: #e8f0fe; color: #1565c0; }
+.progress-hero { height: 16px; border-radius: 8px; }
+.donor-item { border-left: 3px solid #e8f0fe; padding: .5rem .75rem; margin-bottom: .5rem; border-radius: 0 8px 8px 0; background: #f8f9fa; }

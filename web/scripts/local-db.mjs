@@ -65,6 +65,27 @@ await db.query(`INSERT INTO payments (user_id, amount, method, payment_type, sta
 await db.query(`INSERT INTO payments (user_id, amount, method, payment_type, status, reference) SELECT id, 5000, 'offline', 'registration', 'pending', 'TUN-LOCALPENDING02-1' FROM users WHERE email='nec@test.local'`);
 await db.query(`INSERT INTO notifications (user_id, title, message, type) SELECT id, 'Welcome to the new site', 'This is a test notification.', 'info' FROM users WHERE email='active@test.local'`);
 
+// Phase 4 sample community data: an announcement, events, a committee, a forum topic and a campaign.
+const uid = async (email) => (await db.query("SELECT id FROM users WHERE email=$1", [email])).rows[0].id;
+const adminId = await uid("admin@test.local");
+const activeId = await uid("active@test.local");
+const memberId = await uid("member@test.local");
+await db.query(`INSERT INTO announcements (title, body, priority, created_by) VALUES
+  ('Annual General Meeting', 'The AGM holds on the last Saturday of the month.
+All members are encouraged to attend.', 'important', $1),
+  ('Website moved', 'Our portal now runs on a new platform.', 'normal', $1)`, [adminId]);
+await db.query(`INSERT INTO events (title, description, location, event_date, is_rsvp, max_rsvp, status, created_by) VALUES
+  ('Alumni Homecoming', 'Reunion dinner for all sets.', 'School Hall, Lagos', now() + interval '20 days', true, 2, 'upcoming', $1),
+  ('Career Webinar', 'Online talk on careers in tech.', 'Zoom', now() - interval '10 days', false, null, 'past', $1)`, [adminId]);
+const { rows: [cm] } = await db.query(`INSERT INTO committees (name, purpose, start_date, status, created_by) VALUES ('Homecoming Planning', 'Plan the homecoming event.', CURRENT_DATE - 45, 'active', $1) RETURNING id`, [adminId]);
+await db.query(`INSERT INTO committee_members (committee_id, user_id, role, joined_at) VALUES ($1, $2, 'chair', CURRENT_DATE - 40), ($1, $3, 'member', CURRENT_DATE - 40)`, [cm.id, activeId, adminId]);
+const { rows: [fc] } = await db.query(`INSERT INTO forum_categories (name, description, slug, icon, display_order, created_by) VALUES ('General Discussion', 'Anything alumni-related', 'general-discussion', 'bi-chat-dots-fill', 0, $1) RETURNING id`, [adminId]);
+const { rows: [ft] } = await db.query(`INSERT INTO forum_topics (category_id, user_id, title, slug, last_post_user_id) VALUES ($1, $2, 'Welcome to the new forum', 'welcome-to-the-new-forum', $2) RETURNING id`, [fc.id, adminId]);
+await db.query(`INSERT INTO forum_posts (topic_id, user_id, body) VALUES ($1, $2, 'Say hello here! See https://tunedikalumni.org for news.')`, [ft.id, adminId]);
+const { rows: [dc] } = await db.query(`INSERT INTO donation_campaigns (title, description, target_amount, beneficiary_name, slug, deadline, status, created_by) VALUES ('Library Renovation', 'Help us renovate the school library.', 500000, 'School library', 'a1b2c3d4e5f6', CURRENT_DATE + 30, 'active', $1) RETURNING id`, [adminId]);
+await db.query(`INSERT INTO donation_payments (campaign_id, donor_name, donor_email, amount, reference, method, status, message) VALUES ($1, 'Kemi Donor', 'kemi@test.local', 20000, 'MANUAL-DON-SEED-1', 'manual', 'success', 'Good luck!')`, [dc.id]);
+void memberId;
+
 writeFileSync(
   ".local-test-accounts.txt",
   accounts.map((a) => `${a.role.padEnd(20)} ${(a.email ?? a.phone).padEnd(24)} ${a.password}${a.totp ? `  (TOTP secret ${totpSecret})` : ""}${a.suspended ? "  (suspended)" : ""}`).join("\n") + "\n",

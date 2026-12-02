@@ -184,7 +184,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <p className="small text-muted">No constitution uploaded yet.</p>
           )}
           <input type="file" name="constitution_pdf" accept="application/pdf" className="form-control" />
-          <div className="form-text">PDF only, max 10 MB. Members see it on their dashboard.</div>
+          <div className="form-text">PDF only, max 4 MB. Members see it on their dashboard.</div>
         </Section>
       )}
 

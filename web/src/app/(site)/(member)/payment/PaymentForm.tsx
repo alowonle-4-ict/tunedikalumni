@@ -127,8 +127,8 @@ export function PaymentForm({
                     <label className="form-label fw-semibold">
                       Upload Payment Receipt <span className="text-danger">*</span>
                     </label>
-                    <FileWithPreview name="receipt" accept="image/jpeg,image/png,image/gif,application/pdf" maxMB={10} required />
-                    <div className="form-text">Accepted formats: JPG, PNG, PDF. Max size: 10 MB.</div>
+                    <FileWithPreview name="receipt" accept="image/jpeg,image/png,image/gif,application/pdf" maxMB={4} required />
+                    <div className="form-text">Accepted formats: JPG, PNG, PDF. Max size: 4 MB.</div>
                   </div>
                   <SubmitButton icon="bi-upload" className="btn btn-warning w-100 py-2 fw-semibold">
                     Submit Receipt for Verification
