@@ -1,6 +1,8 @@
 <?php
 require_once dirname(__DIR__) . '/config/app.php';
 require_once ROOT_PATH . '/includes/mailer.php';
+requireAdmin();
+ensureDuesSchema();
 
 $pageTitle = 'Manage Payments';
 $activeNav = 'payments';
@@ -31,17 +33,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      WHERE id=:id'
                 )->execute([':ab' => $approver, ':n' => $notes, ':id' => $paymentId]);
 
-                activateMembership($userId);
-                $membership = getUserMembership($userId);
+                $membership = finalizePaymentSuccess($payment);
+                $memberName = $user ? ($user['first_name'] . ' ' . $user['last_name']) : 'Member';
 
                 $emailSent = false;
                 if ($user && $membership) {
                     $emailSent = sendPaymentApprovedEmail($user, $membership);
                 }
 
-                $memberName = $user ? ($user['first_name'] . ' ' . $user['last_name']) : 'Member';
-                $memId      = $membership['membership_id'] ?? 'N/A';
-                $notice     = $emailSent ? ' A confirmation email has been sent.' : '';
+                $memId  = $membership['membership_id'] ?? 'N/A';
+                $notice = $emailSent ? ' A confirmation email has been sent.' : '';
                 setFlash('success',
                     '<i class="bi bi-check-circle-fill me-2"></i>'
                     . '<strong>' . htmlspecialchars($memberName, ENT_QUOTES) . '</strong>'
@@ -161,6 +162,7 @@ require_once __DIR__ . '/includes/admin_header.php';
           <tr>
             <th>Member</th>
             <th>Amount</th>
+            <th>Type</th>
             <th>Method</th>
             <th>Reference</th>
             <th>Receipt</th>
@@ -178,10 +180,22 @@ require_once __DIR__ . '/includes/admin_header.php';
                   <div class="text-muted" style="font-size:.75rem"><?= htmlspecialchars($p['email'], ENT_QUOTES) ?></div>
                 </td>
                 <td class="fw-semibold"><?= formatCurrency((float)$p['amount']) ?></td>
+                <td>
+                  <?php if (($p['payment_type'] ?? 'dues') === 'registration'): ?>
+                    <span class="badge bg-info text-dark">Registration</span>
+                  <?php else: ?>
+                    <span class="badge bg-primary">Dues<?= $p['dues_period'] ? ' · ' . duesPeriodLabel($p['dues_period']) : '' ?></span>
+                  <?php endif; ?>
+                </td>
                 <td><span class="badge bg-light text-dark text-capitalize"><?= htmlspecialchars($p['method'], ENT_QUOTES) ?></span></td>
                 <td><code style="font-size:.72rem"><?= htmlspecialchars($p['reference'] ?? '', ENT_QUOTES) ?></code></td>
                 <td>
-                  <?php if ($p['receipt_file']): ?>
+                  <?php if ($p['status'] === 'success'): ?>
+                    <a href="<?= BASE_URL ?>/pages/receipt.php?id=<?= (int)$p['id'] ?>"
+                       target="_blank" class="btn btn-sm btn-outline-primary">
+                      <i class="bi bi-receipt"></i>
+                    </a>
+                  <?php elseif ($p['receipt_file']): ?>
                     <?php $ext = strtolower(pathinfo($p['receipt_file'], PATHINFO_EXTENSION)); ?>
                     <?php if ($ext === 'pdf'): ?>
                       <a href="<?= BASE_URL ?>/assets/uploads/receipts/<?= urlencode($p['receipt_file']) ?>"
@@ -232,7 +246,7 @@ require_once __DIR__ . '/includes/admin_header.php';
               </tr>
             <?php endforeach; ?>
           <?php else: ?>
-            <tr><td colspan="8" class="text-center text-muted py-4">No payments found.</td></tr>
+            <tr><td colspan="9" class="text-center text-muted py-4">No payments found.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>

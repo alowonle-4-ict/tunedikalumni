@@ -1,23 +1,36 @@
 <?php
 require_once dirname(__DIR__) . '/config/app.php';
 require_once ROOT_PATH . '/includes/mailer.php';
+requireAdmin();
+ensureDuesSchema();
 
 $pageTitle = 'Manual Payment Clearance';
 $activeNav = 'clear_payment';
 
-$db  = getDB();
-$fee = (float)getSetting('membership_fee', '5000');
+$db          = getDB();
+$duesPeriods = ['monthly', 'quarterly', 'biannual', 'annually'];
+$regFee      = (float)getSetting('registration_fee', '5000');
+$periodAmounts = [];
+foreach ($duesPeriods as $p) {
+    $periodAmounts[$p] = duesAmountForPeriod($p);
+}
 
 // ── POST: Process Manual Clearance ───────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verifyCsrf();
 
-    $userId    = (int)($_POST['user_id']   ?? 0);
-    $amount    = (float)($_POST['amount']  ?? $fee);
-    $method    = $_POST['pay_method']      ?? 'manual';
-    $reference = trim($_POST['reference']  ?? '');
-    $notes     = trim($_POST['notes']      ?? '');
-    $approver  = (int)currentUserId();
+    $userId      = (int)($_POST['user_id']      ?? 0);
+    $paymentType = ($_POST['payment_type'] ?? 'dues') === 'registration' ? 'registration' : 'dues';
+    $duesPeriod  = $_POST['dues_period'] ?? 'annually';
+    if (!in_array($duesPeriod, $duesPeriods, true)) {
+        $duesPeriod = 'annually';
+    }
+    $defaultAmt = $paymentType === 'registration' ? $regFee : $periodAmounts[$duesPeriod];
+    $amount     = (float)($_POST['amount']  ?? $defaultAmt);
+    $method     = $_POST['pay_method']      ?? 'manual';
+    $reference  = trim($_POST['reference']  ?? '');
+    $notes      = trim($_POST['notes']      ?? '');
+    $approver   = (int)currentUserId();
 
     $allowedMethods = ['bank_transfer', 'cash', 'cheque', 'manual'];
     if (!in_array($method, $allowedMethods, true)) {
@@ -36,28 +49,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Insert payment record as already-approved
             $db->prepare(
                 'INSERT INTO payments
-                 (user_id, amount, method, status, reference, notes, approved_by, approved_at, created_at, updated_at)
-                 VALUES (:uid, :amt, :mth, "success", :ref, :notes, :ab, NOW(), NOW(), NOW())'
+                 (user_id, amount, method, payment_type, dues_period, status, reference, notes, approved_by, approved_at, created_at, updated_at)
+                 VALUES (:uid, :amt, :mth, :ptype, :period, "success", :ref, :notes, :ab, NOW(), NOW(), NOW())'
             )->execute([
-                ':uid'   => $userId,
-                ':amt'   => $amount,
-                ':mth'   => $method,
-                ':ref'   => $reference,
-                ':notes' => $notes,
-                ':ab'    => $approver,
+                ':uid'    => $userId,
+                ':amt'    => $amount,
+                ':mth'    => $method,
+                ':ptype'  => $paymentType,
+                ':period' => $paymentType === 'dues' ? $duesPeriod : null,
+                ':ref'    => $reference,
+                ':notes'  => $notes,
+                ':ab'     => $approver,
             ]);
 
-            activateMembership($userId);
-            $membership = getUserMembership($userId);
+            $membership = finalizePaymentSuccess([
+                'user_id'      => $userId,
+                'payment_type' => $paymentType,
+                'dues_period'  => $duesPeriod,
+            ]);
+
+            $memberName = $user['first_name'] . ' ' . $user['last_name'];
 
             $emailSent = false;
             if ($membership) {
                 $emailSent = sendPaymentApprovedEmail($user, $membership);
             }
 
-            $memberName = $user['first_name'] . ' ' . $user['last_name'];
-            $memId      = $membership['membership_id'] ?? 'N/A';
-            $notice     = $emailSent ? ' A confirmation email has been sent to the member.' : '';
+            $memId  = $membership['membership_id'] ?? 'N/A';
+            $notice = $emailSent ? ' A confirmation email has been sent to the member.' : '';
             setFlash('success',
                 '<i class="bi bi-check-circle-fill me-2"></i>'
                 . '<strong>' . htmlspecialchars($memberName, ENT_QUOTES) . '</strong>'
@@ -327,13 +346,32 @@ require_once __DIR__ . '/includes/admin_header.php';
 
         <div class="row g-3">
           <div class="col-sm-6">
+            <label class="form-label fw-semibold">Payment Type <span class="text-danger">*</span></label>
+            <select name="payment_type" id="clearPaymentType" class="form-select" required>
+              <option value="registration">Registration Fee (one-time)</option>
+              <option value="dues" selected>Membership Dues</option>
+            </select>
+          </div>
+
+          <div class="col-sm-6" id="clearDuesPeriodGroup">
+            <label class="form-label fw-semibold">Dues Period <span class="text-danger">*</span></label>
+            <select name="dues_period" id="clearDuesPeriod" class="form-select">
+              <?php foreach ($duesPeriods as $p): ?>
+                <option value="<?= $p ?>" <?= $p === 'annually' ? 'selected' : '' ?> data-amount="<?= $periodAmounts[$p] ?>">
+                  <?= duesPeriodLabel($p) ?> (<?= formatCurrency($periodAmounts[$p]) ?>)
+                </option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+
+          <div class="col-sm-6">
             <label class="form-label fw-semibold">Amount Paid <span class="text-danger">*</span></label>
             <div class="input-group">
               <span class="input-group-text">₦</span>
-              <input type="number" name="amount" class="form-control" step="0.01" min="1"
-                     value="<?= $fee ?>" required>
+              <input type="number" name="amount" id="clearAmount" class="form-control" step="0.01" min="1"
+                     value="<?= $periodAmounts['annually'] ?>" required>
             </div>
-            <div class="form-text">Default is the current membership fee.</div>
+            <div class="form-text">Auto-filled from the selected type/period — you can override it.</div>
           </div>
 
           <div class="col-sm-6">
@@ -363,10 +401,10 @@ require_once __DIR__ . '/includes/admin_header.php';
         <div class="mt-4 d-flex gap-2">
           <button type="submit" class="btn btn-success px-4"
                   data-confirm="<?= $isActive
-                    ? 'This will RESET and extend this member\'s active membership by 1 year. Continue?'
-                    : 'This will immediately activate membership for this member. Continue?' ?>">
+                    ? 'This will RESET and extend this member\'s active membership by the selected dues period. Continue?'
+                    : 'This will clear the payment and, for dues payments, immediately activate membership for this member. Continue?' ?>">
             <i class="bi bi-check2-circle me-2"></i>
-            <?= $isActive ? 'Extend & Clear Payment' : 'Clear Payment & Activate Membership' ?>
+            <?= $isActive ? 'Extend & Clear Payment' : 'Clear Payment' ?>
           </button>
           <a href="<?= BASE_URL ?>/admin/clear_payment.php<?= $search ? '?search=' . urlencode($search) : '' ?>"
              class="btn btn-outline-secondary">Cancel</a>
@@ -376,5 +414,33 @@ require_once __DIR__ . '/includes/admin_header.php';
     </div>
   </div>
 <?php endif; ?>
+
+<script>
+(function() {
+  var typeSel   = document.getElementById('clearPaymentType');
+  var periodGrp = document.getElementById('clearDuesPeriodGroup');
+  var periodSel = document.getElementById('clearDuesPeriod');
+  var amountEl  = document.getElementById('clearAmount');
+  if (!typeSel || !periodSel || !amountEl) return;
+
+  var regFee = <?= (float)$regFee ?>;
+
+  function syncAmount() {
+    var isReg = typeSel.value === 'registration';
+    periodGrp.style.display = isReg ? 'none' : '';
+    periodSel.required = !isReg;
+    if (isReg) {
+      amountEl.value = regFee;
+    } else {
+      var opt = periodSel.options[periodSel.selectedIndex];
+      amountEl.value = opt ? opt.dataset.amount : '';
+    }
+  }
+
+  typeSel.addEventListener('change', syncAmount);
+  periodSel.addEventListener('change', syncAmount);
+  syncAmount();
+})();
+</script>
 
 <?php require_once __DIR__ . '/includes/admin_footer.php'; ?>

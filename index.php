@@ -3,7 +3,7 @@ require_once __DIR__ . '/config/app.php';
 
 $pageTitle  = 'Home';
 $siteName   = getSetting('site_name', 'TUNEDIK Alumni');
-$memberFee  = formatCurrency((float)getSetting('membership_fee', '5000'));
+$memberFee  = formatCurrency((float)getSetting('registration_fee', '5000'));
 
 $db = getDB();
 
@@ -27,9 +27,9 @@ $birthdayMembers->execute();
 $celebrants = $birthdayMembers->fetchAll();
 
 // Stats for counter section
-$statTotalUsers    = (int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn();
+$statTotalUsers    = (int)$db->query('SELECT COUNT(*) FROM users WHERE role = "member" AND is_active = 1')->fetchColumn();
 $statActiveMembers = (int)$db->query('SELECT COUNT(*) FROM memberships WHERE status = "active"')->fetchColumn();
-$statStates        = (int)$db->query('SELECT COUNT(DISTINCT state) FROM users WHERE state IS NOT NULL AND state != ""')->fetchColumn();
+$statStates        = (int)$db->query('SELECT COUNT(DISTINCT state) FROM users WHERE role = "member" AND is_active = 1 AND state IS NOT NULL AND state != ""')->fetchColumn();
 $statYears         = max(1, (int)date('Y') - 2008);
 
 function statBadge(int $n): string {
@@ -115,7 +115,7 @@ require_once ROOT_PATH . '/includes/header.php';
             : 'https://ui-avatars.com/api/?name=' . urlencode($c['first_name'] . '+' . $c['last_name']) . '&size=200&background=f9a825&color=fff&bold=true';
         $bName = htmlspecialchars($c['first_name'] . ' ' . $c['last_name'], ENT_QUOTES);
       ?>
-      <div class="col-sm-6 col-md-4 col-lg-3">
+      <div class="col-12 col-sm-6 col-md-4 col-lg-3">
         <div class="card border-0 shadow text-center h-100"
              style="border-radius:16px;overflow:hidden;background:#fff;">
 
@@ -194,7 +194,7 @@ require_once ROOT_PATH . '/includes/header.php';
     </div>
 
     <div class="row g-4">
-      <div class="col-md-4">
+      <div class="col-12 col-md-4">
         <div class="feature-card h-100">
           <div class="icon-wrap" style="background:#dbeafe">
             <i class="bi bi-people-fill" style="color:var(--primary)"></i>
@@ -203,7 +203,7 @@ require_once ROOT_PATH . '/includes/header.php';
           <p class="text-muted small">Connect with thousands of alumni across all Nigerian states and around the world.</p>
         </div>
       </div>
-      <div class="col-md-4">
+      <div class="col-12 col-md-4">
         <div class="feature-card h-100">
           <div class="icon-wrap" style="background:var(--accent-lt)">
             <i class="bi bi-credit-card-fill" style="color:var(--accent-dk)"></i>
@@ -212,7 +212,7 @@ require_once ROOT_PATH . '/includes/header.php';
           <p class="text-muted small">Pay online via Paystack or upload a bank transfer receipt for offline verification.</p>
         </div>
       </div>
-      <div class="col-md-4">
+      <div class="col-12 col-md-4">
         <div class="feature-card h-100">
           <div class="icon-wrap" style="background:var(--success-lt)">
             <i class="bi bi-award-fill" style="color:var(--success)"></i>
@@ -266,13 +266,13 @@ require_once ROOT_PATH . '/includes/header.php';
       <?php
         $steps = [
           ['num'=>'1','icon'=>'bi-person-plus-fill','title'=>'Register','desc'=>'Create your account with your personal and academic details.'],
-          ['num'=>'2','icon'=>'bi-credit-card-2-front-fill','title'=>'Pay Membership','desc'=>"Pay the annual fee ({$memberFee}) online or via bank transfer."],
-          ['num'=>'3','icon'=>'bi-check-circle-fill','title'=>'Get Activated','desc'=>'Receive your unique membership ID immediately after payment verification.'],
-          ['num'=>'4','icon'=>'bi-people-fill','title'=>'Stay Connected','desc'=>'Access your alumni community and renew membership every year.'],
+          ['num'=>'2','icon'=>'bi-credit-card-2-front-fill','title'=>'Pay Registration Fee','desc'=>"Pay the one-time registration fee ({$memberFee}) online or via bank transfer."],
+          ['num'=>'3','icon'=>'bi-check-circle-fill','title'=>'Pay Dues & Get Activated','desc'=>'Choose Monthly, Quarterly, Biannual, or Annual dues and get your unique membership ID instantly.'],
+          ['num'=>'4','icon'=>'bi-people-fill','title'=>'Stay Connected','desc'=>'Access your alumni community and renew your dues on your chosen schedule.'],
         ];
         foreach ($steps as $step):
       ?>
-      <div class="col-sm-6 col-lg-3">
+      <div class="col-12 col-sm-6 col-lg-3">
         <div class="p-3">
           <div class="rounded-circle d-inline-flex align-items-center justify-content-center mb-3"
                style="width:64px;height:64px;background:var(--primary);color:white;font-size:1.6rem;">
@@ -330,7 +330,7 @@ require_once ROOT_PATH . '/includes/header.php';
 
         $donateUrl = BASE_URL . '/pages/donate.php?ref=' . $c['slug'];
       ?>
-      <div class="col-md-6 col-lg-4">
+      <div class="col-12 col-md-6 col-lg-4">
         <div class="card h-100 shadow-sm border-0" style="border-radius:12px;overflow:hidden">
 
           <!-- Coloured top strip -->
@@ -406,12 +406,57 @@ require_once ROOT_PATH . '/includes/header.php';
 <section class="py-5" style="background:linear-gradient(135deg,var(--primary),var(--primary-lt))">
   <div class="container text-center text-white">
     <h2 class="fw-bold mb-3">Ready to Join?</h2>
-    <p class="opacity-75 mb-4">Membership fee: <strong><?= $memberFee ?> / year</strong></p>
+    <p class="opacity-75 mb-4">One-time registration fee: <strong><?= $memberFee ?></strong> — then choose your dues plan</p>
     <a href="<?= BASE_URL ?>/pages/register.php" class="btn btn-warning btn-lg px-5 fw-bold">
       <i class="bi bi-person-plus me-2"></i>Register Now
     </a>
   </div>
 </section>
+<?php endif; ?>
+
+<?php
+$popupEnabled = getSetting('welcome_popup_enabled') === '1';
+$popupTitle   = getSetting('welcome_popup_title');
+$popupContent = getSetting('welcome_popup_content');
+if ($popupEnabled && !isLoggedIn() && trim($popupContent) !== ''):
+    $popupKey = 'tunedik_wp_' . md5($popupTitle . '|' . $popupContent);
+?>
+<!-- ── First-Visit Welcome Popup ────────────────────────────── -->
+<div class="modal fade" id="welcomePopupModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">
+          <?= $popupTitle !== '' ? htmlspecialchars($popupTitle, ENT_QUOTES) : 'Welcome to ' . htmlspecialchars($siteName, ENT_QUOTES) ?>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-0" style="white-space:pre-line"><?= htmlspecialchars($popupContent, ENT_QUOTES) ?></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <a href="<?= BASE_URL ?>/pages/register.php" class="btn btn-warning fw-bold">
+          <i class="bi bi-person-plus me-2"></i>Register Now
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  var key = <?= json_encode($popupKey) ?>;
+  if (localStorage.getItem(key)) return;
+  document.addEventListener('DOMContentLoaded', function() {
+    var modalEl = document.getElementById('welcomePopupModal');
+    var modal = new bootstrap.Modal(modalEl);
+    modal.show();
+    modalEl.addEventListener('hidden.bs.modal', function() {
+      localStorage.setItem(key, '1');
+    }, { once: true });
+  });
+})();
+</script>
 <?php endif; ?>
 
 <?php require_once ROOT_PATH . '/includes/footer.php'; ?>
