@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { createHash } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 
 /**
@@ -13,12 +14,17 @@ const PENDING_2FA_COOKIE = "tunedik_2fa";
 const RESEND_VERIFY_COOKIE = "tunedik_verify";
 const SESSION_DAYS = 7;
 
+/**
+ * Cookie-signing key. Uses SESSION_SECRET when set; otherwise derives one from
+ * the (secret, server-only) DATABASE_URL so a fresh Vercel project works without
+ * extra setup. Changing either value logs everyone out, which is harmless.
+ */
 function key(): Uint8Array {
   const secret = process.env.SESSION_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("SESSION_SECRET must be set to a random string of at least 32 characters");
-  }
-  return new TextEncoder().encode(secret);
+  if (secret && secret.length >= 32) return new TextEncoder().encode(secret);
+  const db = process.env.DATABASE_URL;
+  if (!db) throw new Error("Set SESSION_SECRET (32+ random characters) or DATABASE_URL");
+  return new Uint8Array(createHash("sha256").update(`tunedik-session-v1:${db}`).digest());
 }
 
 async function sign(payload: Record<string, unknown>, maxAgeSeconds: number): Promise<string> {

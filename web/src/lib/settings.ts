@@ -54,6 +54,9 @@ export async function getSecret(key: string, fallback = ""): Promise<string> {
   return getSetting(key, fallback);
 }
 
+/** Public site URL for email links: APP_URL, else Vercel's production domain, else localhost. */
 export function appUrl(): string {
-  return (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  return "http://localhost:3000";
 }
