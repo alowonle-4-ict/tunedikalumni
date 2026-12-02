@@ -1,0 +1,61 @@
+// Creates a local embedded Postgres (PGlite) with the schema and test accounts,
+// so the app can be tried without a Neon account.
+//   node scripts/local-db.mjs        then   DATABASE_URL=pglite:./.pglite npm run dev
+// Test accounts are written to .local-test-accounts.txt (git-ignored).
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
+
+const DIR = "./.pglite";
+if (existsSync(DIR)) rmSync(DIR, { recursive: true, force: true });
+const db = new PGlite(DIR);
+
+const sql = readFileSync("./drizzle/0000_init.sql", "utf8").split("--> statement-breakpoint");
+for (const stmt of sql) if (stmt.trim()) await db.exec(stmt);
+
+const settings = {
+  site_name: "TUNEDIK Alumni Management System",
+  site_email: "info@tunedik.org",
+  site_phone: "+2348000000000",
+  site_address: "Nigeria",
+  logo: "a522e45267f8009f50a7a2c08a6eda26.png",
+  favicon: "6fd785736d56e8bc8a8411d1e8d3121e.png",
+  registration_fee: "5000",
+  require_email_verification: "0",
+};
+for (const [k, v] of Object.entries(settings)) {
+  await db.query("INSERT INTO settings (setting_key, setting_value) VALUES ($1, $2)", [k, v]);
+}
+
+const pw = () => randomBytes(6).toString("base64url");
+// PHP writes $2y$ hashes — store them that way to prove old passwords still work.
+const phpHash = async (p) => (await bcrypt.hash(p, 10)).replace(/^\$2b\$/, "$2y$");
+const totpSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+
+const accounts = [
+  { first: "Ada", last: "Admin", email: "admin@test.local", role: "admin", password: pw() },
+  { first: "Femi", last: "Finance", email: "finance@test.local", role: "financial_secretary", password: pw() },
+  { first: "Ngozi", last: "Nec", email: "nec@test.local", role: "nec_member", password: pw() },
+  { first: "Musa", last: "Member", email: "member@test.local", role: "member", password: pw() },
+  { first: "Tolu", last: "Twofactor", email: "2fa@test.local", role: "member", password: pw(), totp: true },
+  { first: "Bayo", last: "Bulk", email: null, phone: "08030000001", role: "member", password: "12345678", mustChange: true },
+  { first: "Sade", last: "Suspended", email: "suspended@test.local", role: "member", password: pw(), suspended: true },
+];
+for (const a of accounts) {
+  await db.query(
+    `INSERT INTO users (first_name, last_name, email, phone, password, role, must_change_password, two_fa_enabled, totp_secret, is_active, suspension_reason, terms_accepted)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true)`,
+    [a.first, a.last, a.email, a.phone ?? null, await phpHash(a.password), a.role, !!a.mustChange, !!a.totp, a.totp ? totpSecret : null, !a.suspended, a.suspended ? "Test suspension" : null],
+  );
+}
+await db.query(`INSERT INTO memberships (user_id, membership_id, location_code, serial_number, status) SELECT id, '08/TUN/OTH/0001', 'OTH', 1, 'pending' FROM users WHERE phone='08030000001'`);
+await db.query(`INSERT INTO membership_serials (location_code, last_serial) VALUES ('OTH', 1)`);
+
+writeFileSync(
+  ".local-test-accounts.txt",
+  accounts.map((a) => `${a.role.padEnd(20)} ${(a.email ?? a.phone).padEnd(24)} ${a.password}${a.totp ? `  (TOTP secret ${totpSecret})` : ""}${a.suspended ? "  (suspended)" : ""}`).join("\n") + "\n",
+);
+const { rows } = await db.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public'");
+console.log(`Local DB ready: ${rows[0].n} tables, ${accounts.length} test accounts -> .local-test-accounts.txt`);
+await db.close();

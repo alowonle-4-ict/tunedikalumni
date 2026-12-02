@@ -1,0 +1,97 @@
+import "server-only";
+import nodemailer from "nodemailer";
+import { appUrl, getSecret, getSetting } from "./settings";
+
+type Recipient = { email: string | null; first_name?: string; firstName?: string; lastName?: string; last_name?: string };
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+async function wrapper(title: string, body: string): Promise<string> {
+  const siteName = esc(await getSetting("site_name", "TUNEDIK Alumni"));
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background:#f4f6f8;font-family:Arial,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:30px 10px;">
+<table width="600" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.1);">
+<tr><td style="background:#0d3b6e;padding:24px 30px;"><h1 style="margin:0;color:#fff;font-size:22px;">${siteName}</h1></td></tr>
+<tr><td style="padding:30px;">${body}</td></tr>
+<tr><td style="background:#f4f6f8;padding:16px 30px;text-align:center;color:#999;font-size:12px;">&copy; ${siteName} — All rights reserved</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+/** Sends one email over the same SMTP account the PHP site uses. Never throws: returns false and logs. */
+export async function sendMail(to: Recipient, subject: string, title: string, bodyHtml: string, text: string): Promise<boolean> {
+  if (!to.email) return false;
+  try {
+    const host = await getSecret("smtp_host", "smtp.gmail.com");
+    const user = await getSecret("smtp_username");
+    if (!user) {
+      console.warn(`[mail] SMTP not configured; skipped "${subject}" to user`);
+      return false;
+    }
+    const port = Number(await getSecret("smtp_port", "587"));
+    const ssl = (await getSecret("smtp_encryption", "tls")).toLowerCase() === "ssl";
+    const transport = nodemailer.createTransport({
+      host,
+      port,
+      secure: ssl,
+      requireTLS: !ssl,
+      auth: { user, pass: await getSecret("smtp_password") },
+    });
+    const first = to.first_name ?? to.firstName ?? "";
+    const last = to.last_name ?? to.lastName ?? "";
+    await transport.sendMail({
+      from: { name: await getSecret("smtp_from_name", "TUNEDIK Alumni"), address: await getSecret("smtp_from_email", "noreply@tunedik.org") },
+      to: { name: `${first} ${last}`.trim(), address: to.email },
+      subject,
+      html: await wrapper(title, bodyHtml),
+      text,
+    });
+    return true;
+  } catch (e) {
+    console.error(`[mail] "${subject}" failed:`, e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+const button = (href: string, label: string) =>
+  `<p style="text-align:center;margin:28px 0;"><a href="${href}" style="background:#0d3b6e;color:#fff;padding:12px 28px;border-radius:6px;text-decoration:none;font-weight:bold;">${label}</a></p>`;
+
+function naira(n: number): string {
+  return "₦" + n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export async function sendWelcomeEmail(user: { email: string | null; firstName: string; lastName: string }) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const fee = naira(Number(await getSetting("registration_fee", "5000")));
+  const first = esc(user.firstName);
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${first}</strong>,</p>
+<p style="color:#555;">Welcome to <strong>${esc(site)}</strong>! Your account has been created successfully.</p>
+<p style="color:#555;">To get started, please log in and pay the one-time registration fee of <strong>${fee}</strong>. Afterward, you'll choose how often to pay your membership dues (Monthly, Quarterly, Biannually, or Annually).</p>
+<p style="color:#555;">You can pay online via Paystack or upload an offline bank transfer receipt.</p>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
+  return sendMail(user, `Welcome to ${site}`, `Welcome to ${site}`, body, `Dear ${user.firstName}, welcome to ${site}. Please log in to complete your membership payment.`);
+}
+
+export async function sendVerificationEmail(user: { email: string | null; firstName: string; lastName: string }, token: string) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const link = `${appUrl()}/verify-email?token=${encodeURIComponent(token)}`;
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(user.firstName)}</strong>,</p>
+<p style="color:#555;">Thank you for registering with <strong>${esc(site)}</strong>. Please verify your email address to activate your account.</p>
+${button(link, "Verify Email Address")}
+<p style="color:#999;font-size:12px;">This link expires in <strong>24 hours</strong>. If you didn't register, you can safely ignore this email.</p>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
+  return sendMail(user, `Verify Your Email — ${site}`, "Verify Your Email Address", body, `Dear ${user.firstName}, please verify your email by visiting: ${link} (expires in 24 hours)`);
+}
+
+export async function sendPasswordResetEmail(user: { email: string | null; firstName: string; lastName: string }, token: string) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const link = `${appUrl()}/reset-password?token=${encodeURIComponent(token)}`;
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(user.firstName)}</strong>,</p>
+<p style="color:#555;">We received a request to reset your password. Click the button below to set a new one. This link expires in <strong>1 hour</strong>.</p>
+${button(link, "Reset Password")}
+<p style="color:#999;font-size:12px;">If you didn't request this, you can safely ignore this email. Your password will not change.</p>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
+  return sendMail(user, `Reset Your Password — ${site}`, "Reset Your Password", body, `Dear ${user.firstName}, visit this link to reset your password (expires in 1 hour): ${link}`);
+}
