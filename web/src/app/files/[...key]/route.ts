@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { getCurrentUser } from "@/lib/auth";
 import { readUpload, useBlob } from "@/lib/storage";
+import { canReadCommitteeFile } from "@/lib/community";
 
 /** Folders anyone may view (shown on public pages); everything else needs a login. */
 const PUBLIC_FOLDERS = new Set(["avatars", "logo", "favicon", "signatures", "constitution", "events"]);
@@ -10,6 +11,7 @@ const PUBLIC_FOLDERS = new Set(["avatars", "logo", "favicon", "signatures", "con
  * Serves private uploads after a permission check (replaces PHP api/serve_file.php).
  *  receipts/…           the payer, admins, financial secretary
  *  member_signatures/…  the member, admins
+ *  committee_reports/…  members of that committee, admins, financial secretary
  *  avatars, logo, …     anyone (public pages show them)
  *  everything else      any logged-in member
  */
@@ -46,6 +48,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ key: st
       .where(and(eq(schema.users.id, user.id), eq(schema.users.signatureFile, value)))
       .limit(1);
     if (!own) return new Response("Access denied.", { status: 403 });
+  }
+
+  if (folder === "committee_reports" && !(await canReadCommitteeFile(user, value))) {
+    return new Response("Access denied.", { status: 403 });
   }
 
   const file = await readUpload(value);
