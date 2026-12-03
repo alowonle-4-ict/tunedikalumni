@@ -18,7 +18,7 @@ export default async function AdminForumPage() {
   const U = schema.users;
   const [cats, topics] = await Promise.all([
     db
-      .select({ c: FC, topics: sql<number>`(select count(*) from forum_topics t where t.category_id = ${FC.id})::int` })
+      .select({ c: FC, topics: sql<number>`(select count(*) from forum_topics t where t.category_id = "forum_categories"."id")::int` })
       .from(FC)
       .orderBy(asc(FC.displayOrder), asc(FC.name)),
     db
@@ -27,7 +27,7 @@ export default async function AdminForumPage() {
         cat: FC.name,
         firstName: U.firstName,
         lastName: U.lastName,
-        posts: sql<number>`(select count(*) from forum_posts p where p.topic_id = ${T.id} and p.is_deleted = false)::int`,
+        posts: sql<number>`(select count(*) from forum_posts p where p.topic_id = "forum_topics"."id" and p.is_deleted = false)::int`,
       })
       .from(T)
       .innerJoin(FC, eq(FC.id, T.categoryId))

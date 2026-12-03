@@ -105,7 +105,10 @@ export default async function AdminReports({ searchParams }: { searchParams: Pro
       </div>
       <div className="card mb-4">
         <div className="card-header bg-white py-3"><h6 className="fw-bold mb-0"><i className="bi bi-ballot-fill me-2 text-primary" />Election Reports</h6></div>
-        <div className="card-body text-muted small">The election results export comes with the elections module in phase 5 of the new site.</div>
+        <div className="card-body">
+          <p className="text-muted small">Every position with its candidates, votes, share and winner.</p>
+          <a href="/admin/export?type=elections" className="btn btn-outline-success btn-sm"><i className="bi bi-file-earmark-excel me-1" />Election Results (Excel)</a>
+        </div>
       </div>
       <div className="card border-warning">
         <div className="card-header bg-white py-3"><h6 className="fw-bold mb-0"><i className="bi bi-trash3 me-2 text-warning" />Stale Pending Accounts</h6></div>

@@ -54,8 +54,8 @@ export default async function HomePage() {
         c: dc,
         benefFirst: sql<string | null>`bu.first_name`,
         benefLast: sql<string | null>`bu.last_name`,
-        raised: sql<string>`coalesce((select sum(${dp.amount}) from ${dp} where ${dp.campaignId} = ${dc.id} and ${dp.status} = 'success'), 0)`,
-        donors: sql<number>`(select count(*)::int from ${dp} where ${dp.campaignId} = ${dc.id} and ${dp.status} = 'success')`,
+        raised: sql<string>`coalesce((select sum(${dp.amount}) from ${dp} where ${dp.campaignId} = "donation_campaigns"."id" and ${dp.status} = 'success'), 0)`,
+        donors: sql<number>`(select count(*)::int from ${dp} where ${dp.campaignId} = "donation_campaigns"."id" and ${dp.status} = 'success')`,
       })
       .from(dc)
       .leftJoin(sql`users bu`, sql`bu.id = ${dc.beneficiaryUserId}`)

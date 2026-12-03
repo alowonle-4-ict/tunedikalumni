@@ -47,7 +47,7 @@ export default async function ForumTopicPage({ params, searchParams }: { params:
       profilePicture: U.profilePicture,
       role: U.role,
       joined: U.createdAt,
-      postCount: sql<number>`(select count(*) from forum_posts x where x.user_id = ${P.userId} and x.is_deleted = false)::int`,
+      postCount: sql<number>`(select count(*) from forum_posts x where x.user_id = "forum_posts"."user_id" and x.is_deleted = false)::int`,
       quoteBody: QP.body,
       quoteFirst: QU.firstName,
       quoteLast: QU.lastName,

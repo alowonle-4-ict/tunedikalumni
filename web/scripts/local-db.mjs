@@ -86,6 +86,31 @@ const { rows: [dc] } = await db.query(`INSERT INTO donation_campaigns (title, de
 await db.query(`INSERT INTO donation_payments (campaign_id, donor_name, donor_email, amount, reference, method, status, message) VALUES ($1, 'Kemi Donor', 'kemi@test.local', 20000, 'MANUAL-DON-SEED-1', 'manual', 'success', 'Good luck!')`, [dc.id]);
 void memberId;
 
+// Phase 5 sample data: two more active members (loan guarantors), nominations on, and one
+// election position in each stage. Times are Lagos wall-clock (UTC+1), stored without a zone.
+const financeId = await uid("finance@test.local");
+const necId = await uid("nec@test.local");
+await db.query(`INSERT INTO memberships (user_id, membership_id, location_code, serial_number, status, membership_start_date, membership_expiry_date) VALUES
+  ($1, '08/TUN/LAG/0008', 'LAG', 8, 'active', CURRENT_DATE - 10, CURRENT_DATE + 30),
+  ($2, '08/TUN/LAG/0009', 'LAG', 9, 'active', CURRENT_DATE - 10, CURRENT_DATE + 200)`, [financeId, necId]);
+await db.query(`INSERT INTO settings (setting_key, setting_value) VALUES ('allow_member_nominations', '1')
+  ON CONFLICT (setting_key) DO UPDATE SET setting_value = '1'`);
+const lagosNow = "(now() at time zone 'UTC' + interval '1 hour')";
+const pos = async (title, a1, a2, v1, v2, published) =>
+  (await db.query(`INSERT INTO election_positions (title, description, application_start, application_end, voting_start, voting_end, candidates_published, created_by)
+    VALUES ($1, 'Sample position', ${lagosNow} + $2::interval, ${lagosNow} + $3::interval, ${lagosNow} + $4::interval, ${lagosNow} + $5::interval, $6, $7) RETURNING id`,
+    [title, a1, a2, v1, v2, published, necId])).rows[0].id;
+await pos("Secretary General", "-1 day", "5 days", "7 days", "8 days", false);
+const voting = await pos("National President", "-10 days", "-5 days", "-1 day", "3 days", true);
+const ended = await pos("Treasurer", "-20 days", "-15 days", "-10 days", "-2 days", true);
+const app = async (user, position, status) =>
+  (await db.query(`INSERT INTO election_applications (user_id, position_id, manifesto, status) VALUES ($1, $2, 'I will serve with integrity.', $3) RETURNING id`, [user, position, status])).rows[0].id;
+await app(financeId, voting, "approved");
+await app(necId, voting, "approved");
+const t1 = await app(adminId, ended, "approved");
+await app(memberId, ended, "approved");
+await db.query(`INSERT INTO election_votes (voter_id, position_id, application_id) VALUES ($1, $2, $3), ($4, $2, $3)`, [financeId, ended, t1, necId]);
+
 writeFileSync(
   ".local-test-accounts.txt",
   accounts.map((a) => `${a.role.padEnd(20)} ${(a.email ?? a.phone).padEnd(24)} ${a.password}${a.totp ? `  (TOTP secret ${totpSecret})` : ""}${a.suspended ? "  (suspended)" : ""}`).join("\n") + "\n",

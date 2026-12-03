@@ -22,13 +22,13 @@ export default async function MemberLayout({ children }: { children: React.React
       : { href: "/payment", label: "Pay Dues", icon: "bi-credit-card-fill", bg: "#fff3e0", fg: "#f57c00" },
     { href: "/announcements", label: "Notices", icon: "bi-megaphone-fill", bg: "#fff8e1", fg: "#f9a825" },
     { href: "/events", label: "Events", icon: "bi-calendar-event-fill", bg: "#fce4ec", fg: "#d81b60" },
-    { href: "/elections", label: "Elections", icon: "bi-ballot-fill", bg: "#ede7f6", fg: "#6200ea", soon: true },
+    { href: "/elections", label: "Elections", icon: "bi-ballot-fill", bg: "#ede7f6", fg: "#6200ea" },
     { href: "/committees", label: "Committees", icon: "bi-people-fill", bg: "#e0f7fa", fg: "#00838f" },
     { href: "/directory", label: "Directory", icon: "bi-person-lines-fill", bg: "#e8f5e9", fg: "#2e7d32", dividerBefore: true },
     { href: "/forum", label: "Forum", icon: "bi-chat-dots-fill", bg: "#e3f2fd", fg: "#1565c0" },
     { href: "/donations", label: "Donate", icon: "bi-heart-fill", bg: "#fce4ec", fg: "#c62828" },
     { href: "/payments", label: "Receipts", icon: "bi-receipt-cutoff", bg: "#e8f5e9", fg: "#1b5e20" },
-    ...(active ? [{ href: "/my-loans", label: "Loans", icon: "bi-bank", bg: "#e8eaf6", fg: "#3949ab", soon: true }] : []),
+    ...(active ? [{ href: "/my-loans", label: "Loans", icon: "bi-bank", bg: "#e8eaf6", fg: "#3949ab" }] : []),
   ];
 
   const panel: NavItem | null =

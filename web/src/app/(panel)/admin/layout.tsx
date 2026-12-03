@@ -15,11 +15,11 @@ const ITEMS: PanelNavItem[] = [
   { href: "/admin/events", label: "Events", icon: "bi-calendar-event-fill" },
   { href: "/admin/forum", label: "Forum", icon: "bi-chat-dots-fill" },
   { href: "/admin/memberships", label: "Memberships", icon: "bi-award-fill" },
-  { href: "/admin/loans", label: "Loans", icon: "bi-bank", soon: true },
+  { href: "/admin/loans", label: "Loans", icon: "bi-bank" },
   { href: "/admin/clear-payment", label: "Clear Payment", icon: "bi-shield-check" },
   { href: "/admin/reports", label: "Reports", icon: "bi-file-earmark-bar-graph-fill" },
   { href: "/admin/audit-log", label: "Audit Log", icon: "bi-journal-text" },
-  { href: "/nec", label: "Elections (NEC)", icon: "bi-ballot-fill", soon: true },
+  { href: "/nec", label: "Elections (NEC)", icon: "bi-ballot-fill" },
   { href: "/admin/settings", label: "Settings", icon: "bi-gear-fill" },
   { href: "/dashboard", label: "My Account", icon: "bi-person-circle" },
 ];
