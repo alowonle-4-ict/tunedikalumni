@@ -24,7 +24,7 @@ export default async function EventsPage() {
   const R = schema.eventRsvps;
   const [events, mine] = await Promise.all([
     db
-      .select({ e: E, rsvpCount: sql<number>`(select count(*) from event_rsvps r where r.event_id = ${E.id})::int` })
+      .select({ e: E, rsvpCount: sql<number>`(select count(*) from event_rsvps r where r.event_id = "events"."id")::int` })
       .from(E)
       .where(ne(E.status, "cancelled"))
       .orderBy(sql`case ${E.status} when 'ongoing' then 1 when 'upcoming' then 2 else 3 end`, asc(E.eventDate)),

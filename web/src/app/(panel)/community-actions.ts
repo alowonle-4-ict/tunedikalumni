@@ -10,6 +10,7 @@ import { auditLog } from "@/lib/security";
 import { deleteUpload, IMAGE_TYPES, MAX_UPLOAD_BYTES, saveUpload } from "@/lib/storage";
 import { naira, parseWall, todayLagos } from "@/lib/format";
 import { forumSlug } from "@/lib/community";
+import { getSetting } from "@/lib/settings";
 
 export type PanelState = { errors?: string[]; ok?: string };
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -205,7 +206,12 @@ export async function committeeViewAction(fd: FormData): Promise<void> {
     const role = str(fd, "member_role") === "chair" ? "chair" : "member";
     const joined = str(fd, "joined_at");
     const joinedAt = isDate(joined) ? joined : todayLagos();
-    if (userId > 0) {
+    const eligible =
+      userId > 0 &&
+      ((await getSetting("allow_unpaid_committee_assign", "0")) === "1" ||
+        (await db.select({ id: schema.memberships.id }).from(schema.memberships).where(and(eq(schema.memberships.userId, userId), eq(schema.memberships.status, "active"))).limit(1)).length > 0);
+    if (userId > 0 && !eligible) await setFlash("danger", "Only members with an active membership can be assigned (see Settings → member access).");
+    if (eligible) {
       await db.transaction(async (tx) => {
         // Only one chair: demote the current one first.
         if (role === "chair") await tx.update(M).set({ role: "member" }).where(and(eq(M.committeeId, id), eq(M.role, "chair")));

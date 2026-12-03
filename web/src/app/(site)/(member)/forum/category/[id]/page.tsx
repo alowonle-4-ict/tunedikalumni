@@ -31,7 +31,7 @@ export default async function ForumCategoryPage({ params, searchParams }: { para
         profilePicture: U.profilePicture,
         lastFirst: LU.firstName,
         lastLast: LU.lastName,
-        replies: sql<number>`((select count(*) from forum_posts p where p.topic_id = ${T.id} and p.is_deleted = false) - 1)::int`,
+        replies: sql<number>`((select count(*) from forum_posts p where p.topic_id = "forum_topics"."id" and p.is_deleted = false) - 1)::int`,
       })
       .from(T)
       .innerJoin(U, eq(U.id, T.userId))

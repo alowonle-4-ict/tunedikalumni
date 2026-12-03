@@ -18,7 +18,7 @@ export default async function AdminEventsPage() {
   const E = schema.events;
   const U = schema.users;
   const rows = await db
-    .select({ e: E, firstName: U.firstName, lastName: U.lastName, rsvps: sql<number>`(select count(*) from event_rsvps r where r.event_id = ${E.id})::int` })
+    .select({ e: E, firstName: U.firstName, lastName: U.lastName, rsvps: sql<number>`(select count(*) from event_rsvps r where r.event_id = "events"."id")::int` })
     .from(E)
     .innerJoin(U, eq(U.id, E.createdBy))
     .orderBy(desc(E.eventDate));

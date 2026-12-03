@@ -3,7 +3,8 @@ import ExcelJS from "exceljs";
 import { and, asc, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { rowsOf } from "./staff";
-import { todayLagos } from "./format";
+import { fmtWall, todayLagos } from "./format";
+import { candidatesFor, electionState, listPositions } from "./elections";
 
 /**
  * Report downloads (port of includes/export_handler.php + api/export_*.php).
@@ -85,8 +86,8 @@ export async function buildReport(params: URLSearchParams): Promise<{ title: str
         status: M.status,
         start: M.membershipStartDate,
         expiry: M.membershipExpiryDate,
-        paid: sql<number>`(SELECT count(*)::int FROM payments p WHERE p.user_id = ${U.id} AND p.status = 'success')`,
-        total: sql<string>`(SELECT coalesce(sum(p.amount),0) FROM payments p WHERE p.user_id = ${U.id} AND p.status = 'success')`,
+        paid: sql<number>`(SELECT count(*)::int FROM payments p WHERE p.user_id = "users"."id" AND p.status = 'success')`,
+        total: sql<string>`(SELECT coalesce(sum(p.amount),0) FROM payments p WHERE p.user_id = "users"."id" AND p.status = 'success')`,
       })
       .from(U)
       .leftJoin(M, eq(M.userId, U.id))
@@ -156,7 +157,28 @@ export async function buildReport(params: URLSearchParams): Promise<{ title: str
       ],
     };
   }
-  return null; // elections report arrives with the election module (phase 5)
+  if (type === "elections") {
+    const positions = await listPositions();
+    const cands = await candidatesFor(positions.map((p) => p.id));
+    const blocks: Block[] = [{ heading: ["TUNEDIK — Election Results Report"], rows: [[`Generated: ${now}`]] }];
+    for (const p of positions) {
+      const state = electionState(p);
+      const list = cands.filter((c) => c.positionId === p.id);
+      const total = list.reduce((a, c) => a + c.votes, 0);
+      const tie = list.length > 1 && list[0].votes === list[1].votes;
+      blocks.push({
+        heading: [`Position: ${p.title}`],
+        rows: [[`State: ${state}`], ["Application Period:", `${fmtWall(p.applicationStart)} – ${fmtWall(p.applicationEnd)}`], ["Voting Period:", `${fmtWall(p.votingStart)} – ${fmtWall(p.votingEnd)}`], [`Total Votes: ${total}`]],
+      });
+      if (list.length)
+        blocks.push({
+          heading: ["#", "Candidate", "Membership ID", "State", "Votes", "Share (%)", "Winner"],
+          rows: list.map((c, i) => [i + 1, `${c.firstName} ${c.lastName}`.trim(), c.membershipId ?? "—", c.state ?? "—", c.votes, total ? Math.round((c.votes / total) * 1000) / 10 : 0, i === 0 && state === "ended" && c.votes > 0 && !tie ? "Yes" : ""]),
+        });
+    }
+    return { title: "Election Results", filename: `election_results_${today}`, blocks };
+  }
+  return null;
 }
 
 export async function reportResponse(params: URLSearchParams): Promise<Response> {

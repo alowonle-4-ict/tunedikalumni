@@ -5,6 +5,7 @@ import { getDb, schema } from "@/db";
 import { requireRole } from "@/lib/auth";
 import { fmtDate, todayLagos } from "@/lib/format";
 import { uploadUrl } from "@/lib/uploads";
+import { getSetting } from "@/lib/settings";
 import { COMMITTEE_STATUS, committeeDuration, committeeMembersOf, committeeReportsOf } from "@/lib/community";
 import { Flash } from "@/components/Flash";
 import { PostForm } from "@/components/PostForm";
@@ -20,11 +21,19 @@ export default async function AdminCommitteeView({ params }: { params: Promise<{
   const [c] = await db.select().from(schema.committees).where(eq(schema.committees.id, id)).limit(1);
   if (!c) notFound();
   const U = schema.users;
-  const [members, reports, people] = await Promise.all([
+  const [members, reports, allPeople, allowUnpaid] = await Promise.all([
     committeeMembersOf(id),
     committeeReportsOf(id),
-    db.select({ id: U.id, firstName: U.firstName, lastName: U.lastName, email: U.email, phone: U.phone }).from(U).where(eq(U.isActive, true)).orderBy(asc(U.firstName), asc(U.lastName)),
+    db
+      .select({ id: U.id, firstName: U.firstName, lastName: U.lastName, email: U.email, phone: U.phone, mstatus: schema.memberships.status })
+      .from(U)
+      .leftJoin(schema.memberships, eq(schema.memberships.userId, U.id))
+      .where(eq(U.isActive, true))
+      .orderBy(asc(U.firstName), asc(U.lastName)),
+    getSetting("allow_unpaid_committee_assign", "0"),
   ]);
+  // Only members with an active membership can be added, unless Settings allow unpaid members (admins join via Sync).
+  const people = allPeople.filter((p) => allowUnpaid === "1" || p.mstatus === "active");
   const inCommittee = new Set(members.map((m) => m.userId));
   const meta = COMMITTEE_STATUS[c.status];
 

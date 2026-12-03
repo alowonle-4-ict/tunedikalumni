@@ -194,3 +194,31 @@ ${button(link, "Reset Password")}
 <p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
   return sendMail(user, `Reset Your Password — ${site}`, "Reset Your Password", body, `Dear ${user.firstName}, visit this link to reset your password (expires in 1 hour): ${link}`);
 }
+
+/** NEC results: tells the winner (includes/election_functions.php sendElectionWinnerEmail). */
+export async function sendElectionWinnerEmail(user: { email: string | null; firstName: string; lastName: string }, positionTitle: string) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(`${user.firstName} ${user.lastName}`)}</strong>,</p>
+<p style="color:#555;">We are delighted to inform you that you have been <strong>elected</strong> as <strong>${esc(positionTitle)}</strong> of the ${esc(site)}.</p>
+<p style="color:#555;">Your fellow members have placed their trust in you. We congratulate you on this achievement and look forward to your leadership and contributions.</p>
+<p style="margin-top:24px;color:#555;">Warm regards,<br><strong>${esc(site)} NEC</strong></p>`;
+  return sendMail(user, `🏆 Congratulations! You've won the election — ${positionTitle}`, "Congratulations!", body, `Dear ${user.firstName}, you have been elected as ${positionTitle} of the ${site}.`);
+}
+
+/** Daily reminder before a membership expires (includes/mailer.php sendExpiryWarningEmail). */
+export async function sendExpiryWarningEmail(
+  user: { email: string | null; firstName: string; lastName: string },
+  expiryDate: string,
+  daysLeft: number,
+  shared?: Awaited<ReturnType<typeof createTransport>>,
+) {
+  const site = await getSetting("site_name", "TUNEDIK Alumni");
+  const exp = fmtExpiry(expiryDate);
+  const link = `${appUrl()}/payment`;
+  const body = `<p style="color:#333;font-size:16px;">Dear <strong>${esc(user.firstName)}</strong>,</p>
+<p style="color:#555;">Your alumni membership expires in <strong>${daysLeft} day(s)</strong> on <strong>${exp}</strong>.</p>
+<p style="color:#555;">Renew now to keep your membership active and retain access to all member benefits.</p>
+<p style="text-align:center;margin:28px 0;"><a href="${link}" style="background:#e67e22;color:#fff;padding:12px 28px;border-radius:6px;text-decoration:none;font-weight:bold;">Renew Membership</a></p>
+<p style="margin-top:24px;color:#555;">Best regards,<br><strong>${esc(site)} Team</strong></p>`;
+  return sendMail(user, `Membership Expiring in ${daysLeft} Day(s) — Action Required`, "Your Membership Expires Soon", body, `Dear ${user.firstName}, your membership expires in ${daysLeft} day(s) on ${exp}. Please renew: ${link}`, shared);
+}

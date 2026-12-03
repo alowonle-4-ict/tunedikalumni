@@ -45,6 +45,7 @@ const SECRET_ENV: Record<string, string> = {
   paystack_secret_key: "PAYSTACK_SECRET_KEY",
   recaptcha_site_key: "RECAPTCHA_SITE_KEY",
   recaptcha_secret_key: "RECAPTCHA_SECRET_KEY",
+  cron_key: "CRON_SECRET",
 };
 
 export async function getSecret(key: string, fallback = ""): Promise<string> {

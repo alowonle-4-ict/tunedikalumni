@@ -12,6 +12,7 @@ const PUBLIC_FOLDERS = new Set(["avatars", "logo", "favicon", "signatures", "con
  *  receipts/…           the payer, admins, financial secretary
  *  member_signatures/…  the member, admins
  *  committee_reports/…  members of that committee, admins, financial secretary
+ *  loan_receipts/…      the borrower, admins, financial secretary
  *  avatars, logo, …     anyone (public pages show them)
  *  everything else      any logged-in member
  */
@@ -50,6 +51,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ key: st
     if (!own) return new Response("Access denied.", { status: 403 });
   }
 
+  if (folder === "loan_receipts" && !staff) {
+    const [own] = await db
+      .select({ id: schema.loanRepayments.id })
+      .from(schema.loanRepayments)
+      .innerJoin(schema.loans, eq(schema.loans.id, schema.loanRepayments.loanId))
+      .where(and(eq(schema.loans.userId, user.id), eq(schema.loanRepayments.receiptFile, value)))
+      .limit(1);
+    if (!own) return new Response("Access denied.", { status: 403 });
+  }
   if (folder === "committee_reports" && !(await canReadCommitteeFile(user, value))) {
     return new Response("Access denied.", { status: 403 });
   }
